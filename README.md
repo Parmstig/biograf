@@ -52,7 +52,15 @@ The app's interface is in English.
 
 Biograf talks to the player at `127.0.0.1:9529`, so it has to run on the player itself.
 
-## Build
+## Install
+
+1. Download `ZidooTV.apk` from the [latest release](https://github.com/Parmstig/biograf/releases/latest).
+2. Copy it to the player, for example on a USB stick or a network share.
+3. Open the file in the player's file manager and install it.
+
+The first time you open the app, Hot Right Now and Upcoming Movies take a few minutes to appear. After that they are saved on the player and refreshed at most once a day.
+
+## Build it yourself
 
 You only need Docker.
 
@@ -61,11 +69,7 @@ You only need Docker.
 ./testa.sh   # runs the tests
 ```
 
-Copy the APK to the player and open it there to install it.
-
-The first build creates your own signing key in `keystore/`. Keep it: without the same key you can't update the app, only uninstall it and start over.
-
-The first time you open the app, Hot Right Now and Upcoming Movies take a few minutes to appear. After that they are saved on the player and refreshed at most once a day.
+The first build creates your own signing key in `keystore/`. Keep it: without the same key you can't update the app, only uninstall it and start over. For the same reason, an APK you built can't replace one from the releases page without uninstalling first.
 
 ## How it is built
 
@@ -76,5 +80,9 @@ Plain Kotlin and classic Android views, with no Gradle and no third-party librar
 - New and upcoming titles, descriptions and posters: [Wikipedia](https://en.wikipedia.org) and [Wikidata](https://www.wikidata.org). Wikipedia's text is available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - IMDb ratings: information courtesy of [IMDb](https://www.imdb.com). Used with permission. From the [non-commercial datasets](https://developer.imdb.com/non-commercial-datasets/), for personal and non-commercial use.
 - Posters and stills in the screenshots belong to their respective owners.
+
+## License
+
+[MIT](LICENSE). It covers the code in this repository, not the posters, texts and ratings the app fetches.
 
 Biograf is an independent hobby project. It is not affiliated with Zidoo, IMDb, Rotten Tomatoes or Wikipedia.

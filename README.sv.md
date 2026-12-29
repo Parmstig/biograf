@@ -18,6 +18,10 @@ Utvecklad mot UHD3000 med HT 5.0.68. Appen pratar med spelaren på `127.0.0.1:95
 | ![Hot Right Now och Upcoming Movies](docs/images/discover.jpg) | ![Filmväggen](docs/images/movies.jpg) |
 | ![Detaljsida för en film](docs/images/movie.jpg) | ![Detaljsida för en serie](docs/images/series.jpg) |
 
+## Installera
+
+Hämta `ZidooTV.apk` från [senaste versionen](https://github.com/Parmstig/biograf/releases/latest), kopiera den till spelaren och öppna den i spelarens filhanterare.
+
 ## Bygga
 
 Kräver bara Docker.
@@ -32,3 +36,7 @@ Första bygget skapar en egen signeringsnyckel i `keystore/`. Spara den: utan sa
 ## Källor
 
 Nya och kommande titlar, texter och affischer kommer från Wikipedia och Wikidata. IMDb-betygen kommer från [IMDb:s datafiler](https://developer.imdb.com/non-commercial-datasets/) för icke-kommersiellt bruk. Appen har ingen koppling till Zidoo, IMDb, Rotten Tomatoes eller Wikipedia.
+
+## Licens
+
+[MIT](LICENSE). Den gäller koden, inte affischerna, texterna och betygen som appen hämtar.
