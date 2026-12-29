@@ -20,16 +20,16 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Affischväggen: rundade affischer med luft emellan. Hela rutnätet ritas av den här enda vyn, oavsett hur många
- * titlar biblioteket har. Den valda växer lite och får en ljus ram. Fakta om den visas av skärmen ovanför ([onInfo]).
+ * The poster wall: rounded posters with space between them. The whole grid is drawn by this single view, no matter how many
+ * titles the library has. The chosen one grows a little and gets a bright frame. The screen shows its facts above ([onInfo]).
  */
 class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
     var onOpen: (Item) -> Unit = {}
     var onSelect: (Item) -> Unit = {}
-    /** Fakta att visa om den valda titeln. Kommer direkt, och igen när beskrivning och betyg har hämtats. */
+    /** Facts to show about the chosen title. Comes at once, and again when the description and ratings have been fetched. */
     var onInfo: (Item, Summary?) -> Unit = { _, _ -> }
     var summaryOf: (Item) -> Summary? = { null }
-    /** Hämtar beskrivningen. Andra argumentet: är titeln fortfarande vald? Svaret kan komma två gånger, sist med betyg från nätet. */
+    /** Fetches the description. Second argument: is the title still chosen? The answer can come twice, the last time with ratings from the web. */
     var loadSummary: (Item, () -> Boolean, (Summary) -> Unit) -> Unit = { _, _, _ -> }
 
     private val cols = 7
@@ -37,7 +37,7 @@ class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
     private val side = 4.5f * rem
     private val gapX = 1.8f * rem
     private val gapY = 2.2f * rem
-    /** Luft överst, så att den valda affischen får plats att växa. */
+    /** Space at the top, so the chosen poster has room to grow. */
     private val topPad = 1.6f * rem
     private val bottomPad = 2.6f * rem
     private val radius = .7f * rem
@@ -49,7 +49,7 @@ class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
     private var sel = 0
     private var scroll = 0f
     private var scrollAnim: ValueAnimator? = null
-    /** Hur långt den valda har växt (0-1). Den förra krymper lika mycket. */
+    /** How far the chosen one has grown (0-1). The previous one shrinks just as much. */
     private var zoom = 1f
     private var leaving = -1
     private var zoomAnim: ValueAnimator? = null
@@ -67,8 +67,8 @@ class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
     private val checkText = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.GOLD; textSize = 1f * rem; textAlign = Paint.Align.CENTER }
 
     /**
-     * Rundade hörn ritas med affischen som mönster (shader), vilket är mycket billigare än att klippa varje ruta.
-     * Mönstren sparas för de senaste affischerna: ungefär två skärmar.
+     * Rounded corners are drawn with the poster as a pattern (shader), which is much cheaper than clipping each cell.
+     * The patterns are kept for the latest posters: roughly two screens.
      */
     private val brushes = object : LinkedHashMap<Bitmap, Paint>(64, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Bitmap, Paint>?) = size > 56
@@ -81,7 +81,7 @@ class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
     init {
         isFocusable = true
         isFocusableInTouchMode = true
-        // Ramen visar var man är. Android lägger annars en grå ton över hela väggen.
+        // The frame shows where you are. Otherwise Android puts a grey tint over the whole wall.
         defaultFocusHighlightEnabled = false
     }
 
@@ -96,7 +96,7 @@ class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
         invalidate()
     }
 
-    /** Affischerna tonas in som en våg från övre vänstra hörnet. Bara första gången skärmen öppnas. */
+    /** The posters fade in like a wave from the top left corner. Only the first time the screen is opened. */
     fun playEntrance() {
         appear = 0f
         appearAnim = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -120,7 +120,7 @@ class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
     private fun left(i: Int) = side + (i % cols) * (tileW + gapX)
     private fun top(i: Int) = topPad + rowOf(i) * rowH - Math.round(scroll)
 
-    /** Den valda raden ligger överst, med nästa rad synlig under. */
+    /** The chosen row is at the top, with the next row visible below. */
     private fun targetScroll(): Float {
         if (list.isEmpty()) return 0f
         val rows = rowOf(list.size - 1) + 1
@@ -163,8 +163,8 @@ class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
         .filter { row >= 0 && images.peek(Api.poster(it.id)) == null }
 
     /**
-     * Raderna strax utanför skärmen hämtas i förväg, men först när de synliga affischerna är klara:
-     * det som hämtas sist går först i kön, så annars skulle de gå före.
+     * The rows just outside the screen are fetched in advance, but only once the visible posters are done:
+     * what is requested last goes first in the queue, so otherwise they would jump ahead.
      */
     private fun prefetchRows() {
         val row = rowOf(sel)
@@ -204,7 +204,7 @@ class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
             drawTile(c, i, 0f, fade)
         }
         if (!focused) return
-        // Sist, så att de växer över grannarna.
+        // Last, so they grow over their neighbours.
         if (zoom < 1f && leaving in list.indices) drawTile(c, leaving, 1 - zoom, 1f)
         drawTile(c, sel, zoom, 1f)
     }
@@ -230,7 +230,7 @@ class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
         }
     }
 
-    /** [grown]: 0 = vanlig, 1 = vald och fullt växt. */
+    /** [grown]: 0 = normal, 1 = chosen and fully grown. */
     private fun drawTile(c: Canvas, i: Int, grown: Float, fade: Float) {
         val it = list[i]
         val bmp = bitmapFor(i)
@@ -326,7 +326,7 @@ class PosterWall(ctx: Context, ui: Ui, private val images: Images) : View(ctx) {
 
     private companion object {
         const val GROW = .07f
-        /** Så länge ska man stå på en titel innan något hämtas. */
+        /** How long you have to stay on a title before anything is fetched. */
         const val DWELL_MS = 300L
         const val PREFETCH_MS = 250L
     }

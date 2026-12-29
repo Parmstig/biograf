@@ -1,15 +1,15 @@
-# Nycklar: får aldrig laddas upp
+# Keys: must never be uploaded
 keystore/
 *.jks
 *.key
 .adb/
 
-# Byggresultat
+# Build output
 build/
 dist/
 *.apk
 
-# Äldre versioner och privata kopior av andras dokumentation
+# Older versions and private copies of other people's documentation
 gammal/
 gammal-webview/
 docs/z-keeper/

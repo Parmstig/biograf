@@ -23,15 +23,15 @@ import android.widget.TextView
 import kotlin.math.max
 
 /**
- * Startsidans två bilder med en mjuk, lutande övergång i mitten. Den valda sidan är ljus och den andra dämpad.
- * Allt ritas av en vy, och bara när något ändras: stilla kostar den ingenting.
+ * The two pictures of the start page with a soft, slanted blend in the middle. The chosen side is bright and the other dimmed.
+ * Everything is drawn by one view, and only when something changes: at rest it costs nothing.
  */
 class SplitBackdrop(ctx: Context, private val images: Images) : View(ctx) {
     private inner class Side(val left: Boolean) {
         var path = ""
         var bmp: Bitmap? = null
         var shown = 0f
-        /** 0 = dämpad, 1 = ljus. */
+        /** 0 = dimmed, 1 = bright. */
         var light = .5f
         val picture = Paint(Paint.FILTER_BITMAP_FLAG)
         val shade = Paint()
@@ -60,7 +60,7 @@ class SplitBackdrop(ctx: Context, private val images: Images) : View(ctx) {
         }
     }
 
-    /** [side]: 0 = vänster vald, 1 = höger, -1 = ingen (fokus är någon annanstans). */
+    /** [side]: 0 = left chosen, 1 = right, -1 = none (the focus is somewhere else). */
     fun light(side: Int, animate: Boolean = true) {
         val from = sides.map { it.light }
         val to = listOf(0, 1).map { if (side < 0) .5f else if (side == it) 1f else 0f }
@@ -81,7 +81,7 @@ class SplitBackdrop(ctx: Context, private val images: Images) : View(ctx) {
         }
     }
 
-    /** Toning tvärs över den lutande skarven. */
+    /** Gradient across the slanted seam. */
     private fun seam(width: Float, from: Int, to: Int): Shader {
         val w = this.width.toFloat()
         val h = height.toFloat()
@@ -99,11 +99,11 @@ class SplitBackdrop(ctx: Context, private val images: Images) : View(ctx) {
         val picture = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply {
                 setScale(scale, scale)
-                // Ansikten sitter oftast i övre halvan.
+                // Faces are usually in the upper half.
                 postTranslate((if (s.left) 0f else width - area) + (area - b.width * scale) / 2, (height - b.height * scale) * .3f)
             })
         }
-        // Högra bilden tonas in över den vänstra. Den vänstra tonas ut längst till höger, om den högra saknas.
+        // The right picture fades in over the left one. The left one fades out at its right edge, in case the right one is missing.
         val edge = if (s.left) LinearGradient(width * .5f, 0f, area, 0f, -1, 0x00FFFFFF, Shader.TileMode.CLAMP) else seam(.1f, 0x00FFFFFF, -1)
         s.picture.shader = ComposeShader(picture, edge, PorterDuff.Mode.DST_IN)
     }
@@ -139,22 +139,22 @@ class SplitBackdrop(ctx: Context, private val images: Images) : View(ctx) {
     }
 
     private companion object {
-        /** Så stor del av bredden täcker varje bild. De överlappar i mitten. */
+        /** How much of the width each picture covers. They overlap in the middle. */
         const val PART = .6f
     }
 }
 
-/* ----- Hem ----- */
+/* ----- Home ----- */
 class Home(a: MainActivity) : Screen(a), MusicListener {
     private var hadMusic = false
     override val listsLibrary = true
 
-    /** Pillret "Now playing" visas bara medan musik spelar. */
+    /** The "Now playing" pill only shows while music is playing. */
     override fun musicChanged() {
         if (current && a.player.active != hadMusic) redrawHere()
     }
 
-    /** Nya eller kommande titlar har hämtats. */
+    /** New or upcoming titles have been fetched. */
     fun picksArrived() {
         if (current) redrawHere()
     }
@@ -167,7 +167,7 @@ class Home(a: MainActivity) : Screen(a), MusicListener {
 
     private fun left(pos: Long, duration: Long) = runtime(duration - pos).let { if (it.isEmpty()) "" else "$it left" }
 
-    /** Ena halvan av toppen: texter, och en knapp som visar vad OK gör. Hela halvan har fokus. */
+    /** One half of the header: texts, and a button showing what OK does. The whole half takes focus. */
     private inner class Half(key: String, kicker: String, private val side: Int, private val backdrop: SplitBackdrop) {
         val title = ui.label("", 2.8f, light = true, lines = 2)
         val facts = ui.label("", 1.1f, Ui.INK, lines = 1)
@@ -249,7 +249,7 @@ class Home(a: MainActivity) : Screen(a), MusicListener {
         h.ratings.text = if (going) left(e.position, e.duration) else runtime(e.duration)
         h.action.text = (if (going) "▶  Resume " else "▶  Play ") + no
         h.view.setOnClickListener { a.play { lib.playEpisode(e) } }
-        // Håll OK: seriens sida.
+        // Hold OK: the page of the series.
         h.view.setOnLongClickListener { a.go(Series(a, e.showId)); true }
         return true
     }
@@ -271,11 +271,11 @@ class Home(a: MainActivity) : Screen(a), MusicListener {
         }
     }
 
-    /** Kort för en titel som inte finns i biblioteket. */
+    /** Card for a title that is not in the library. */
     private fun discoverCard(t: Discover.Title, key: String, line: String): View {
         val box = FrameLayout(a)
         focusable(box, "$key${t.id}", .6f, 1.1f)
-        // Titeln ligger under affischen och syns tills den har laddats, eller om den saknas.
+        // The title lies beneath the poster and shows until it has loaded, or if there is none.
         box.addView(ui.label(t.title, 1.1f, Ui.BODY, bold = true, lines = 4).apply {
             gravity = Gravity.CENTER
             setPadding(ui.px(.8f), ui.px(.8f), ui.px(.8f), 0)
@@ -289,7 +289,7 @@ class Home(a: MainActivity) : Screen(a), MusicListener {
         return box
     }
 
-    /** Kort i Continue-raden: affisch, titel och hur långt som är kvar. Ingen bakgrundsbild behövs. */
+    /** Card in the Continue row: poster, title and how much is left. No backdrop needed. */
     private fun continueCard(it: Item): View {
         val box = FrameLayout(a)
         focusable(box, "c${it.id}", .6f, 1.05f)
@@ -306,9 +306,9 @@ class Home(a: MainActivity) : Screen(a), MusicListener {
 
         var open: () -> Unit = { openItem(a, it) }
         val redraw = { if (current) a.redraw("c${it.id}") }
-        // Håll OK: nollställ det som är påbörjat. Säsonger och samlingar vet först nedan vad det är.
+        // Hold OK: reset what has been started. Seasons and collections only know what that is further down.
         var reset: (() -> Unit)? = if (it.type == MOVIE) ({ askReset(a, it.id, null, it.name, it.position, it, redraw) }) else null
-        // Serie: vilket avsnitt. Samling: vilken film, och öppna den direkt.
+        // Series: which episode. Collection: which movie, and open it directly.
         when (it.type) {
             SEASON, SHOW -> a.bg({
                 lib.seasonsOf(it).firstNotNullOfOrNull { sid ->
@@ -354,7 +354,7 @@ class Home(a: MainActivity) : Screen(a), MusicListener {
             setPadding(0, 0, 0, ui.px(2.4f))
         }
 
-        // Toppen: dagens film till vänster, nästa avsnitt till höger.
+        // The header: the movie of the day on the left, the next episode on the right.
         val hero = FrameLayout(a)
         val backdrop = SplitBackdrop(a, images)
         hero.addView(backdrop, ui.fill())
@@ -366,7 +366,7 @@ class Home(a: MainActivity) : Screen(a), MusicListener {
         hero.addView(movie.view, ui.at(0f, 6f, 48f, HERO - 6f))
         hero.addView(episode.view, ui.at(48f, 6f, 48f, HERO - 6f))
 
-        // Menyn överst.
+        // The menu at the top.
         val clock = ui.label(clock(), 1.8f, light = true)
         hero.addView(LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -418,7 +418,7 @@ class Home(a: MainActivity) : Screen(a), MusicListener {
             discoverCard(t, "u", t.date().split(' ').let { d -> if (d.size == 3) "${d[0]} ${d[1].take(3)} ${d[2]}" else t.first })
         }, 10f, 15f)
 
-        // Säg vad som händer medan listorna saknas, i stället för att raderna bara är borta.
+        // Say what is going on while the lists are missing, instead of the rows just being absent.
         val d = a.discover
         if (picks.hot.isEmpty() || picks.upcoming.isEmpty()) {
             val missing = listOf("Hot Right Now".takeIf { picks.hot.isEmpty() }, "Upcoming Movies".takeIf { picks.upcoming.isEmpty() }).filterNotNull().joinToString(" and ")
@@ -445,13 +445,13 @@ class Home(a: MainActivity) : Screen(a), MusicListener {
     }
 
     private companion object {
-        /** Toppens höjd. Under den ryms Recently added och halva nästa rad, så att man ser att det finns mer nedanför. */
+        /** Height of the header. Below it, Recently added and half of the next row fit, so you can tell there is more further down. */
         const val HERO = 24f
         const val CARD_W = 24f
     }
 }
 
-/* ----- En titel som inte finns i biblioteket ----- */
+/* ----- A title that is not in the library ----- */
 class DiscoverTitle(a: MainActivity, private val t: Discover.Title, private val score: Double) : Screen(a) {
     override val usesLibrary = false
 

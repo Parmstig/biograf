@@ -24,9 +24,9 @@ abstract class Screen(val a: MainActivity) {
     val lib get() = a.lib
     val images get() = a.images
 
-    /** Skärmen visar något ur filmbiblioteket och ritas om när det lästs på nytt. */
+    /** The screen shows something from the movie library and is redrawn when it has been read again. */
     open val usesLibrary = true
-    /** Skärmen visar listor ur biblioteket och ritas om när sett-status har rättats. */
+    /** The screen shows lists from the library and is redrawn when watched status has been corrected. */
     open val listsLibrary = false
 
     abstract fun render()
@@ -38,7 +38,7 @@ abstract class Screen(val a: MainActivity) {
         cleanups.clear()
     }
 
-    /** Körs när skärmen lämnas eller ritas om. */
+    /** Runs when the screen is left or redrawn. */
     fun onLeave(block: () -> Unit) {
         cleanups.add(block)
     }
@@ -63,7 +63,7 @@ abstract class Screen(val a: MainActivity) {
         a.setScreen(root)
     }
 
-    /** Plats för en kort recension: kursiv, i guld, dold tills texten finns. */
+    /** Room for a short review: italic, in gold, hidden until there is text. */
     fun reviewLabel(size: Float, lines: Int): TextView = ui.label("", size, Ui.GOLD, lines = lines).apply {
         setPadding(0, ui.px(1f), 0, 0)
         setLineSpacing(0f, 1.3f)
@@ -81,7 +81,7 @@ abstract class Screen(val a: MainActivity) {
         images.load(path) { setImageBitmap(it) }
     }
 
-    /** Affischkort i en rad. [key]: början på taggen, så att samma film kan finnas i flera rader. */
+    /** Poster card in a row. [key]: start of the tag, so the same movie can be in several rows. */
     fun posterCard(it: Item, key: String = "p"): View {
         val box = FrameLayout(a).apply {
             tag = "$key${it.id}"
@@ -91,7 +91,7 @@ abstract class Screen(val a: MainActivity) {
             setBackgroundColor(Ui.PANEL)
         }
         ui.rounded(box, .6f)
-        // Titeln syns om affischen saknas.
+        // The title shows if there is no poster.
         box.addView(ui.label(it.name, 1.05f, Ui.MUTED, lines = 4).apply {
             gravity = Gravity.CENTER
             setPadding(ui.px(.8f), 0, ui.px(.8f), 0)
@@ -130,12 +130,12 @@ abstract class Screen(val a: MainActivity) {
         }
     }
 
-    /** Kopplar väggen till biblioteket: handlingen hämtas först när man stannat på en titel. */
+    /** Connects the wall to the library: the plot is only fetched once you have stopped on a title. */
     fun wire(wall: PosterWall, info: WallInfo) {
         wall.onInfo = { item, s -> info.show(item, s) }
         wall.summaryOf = { lib.cachedSummary(it.id) }
         wall.loadSummary = { item, wanted, done ->
-            // Bläddrade man vidare medan jobbet stod i kö görs det inte.
+            // If you scrolled on while the job was queued, it is not done.
             a.bg({ if (wanted()) lib.summary(item) else null }, { s ->
                 if (s != null && wanted()) {
                     done(s)
@@ -145,7 +145,7 @@ abstract class Screen(val a: MainActivity) {
         }
     }
 
-    /** Om den valda titeln försvunnit (sedda är dolda) väljs den som tagit dess plats. */
+    /** If the chosen title has gone (watched ones are hidden), the one that took its place is chosen. */
     fun keepPlace(list: List<Item>, id: Int?, index: Int): Int? =
         if (id == null || list.any { it.id == id }) id else list.getOrNull(index.coerceAtMost(list.lastIndex))?.id
 }
@@ -161,8 +161,8 @@ fun openItem(a: MainActivity, it: Item) {
 }
 
 /**
- * Frågar och nollställer sedan en påbörjad film, eller ett avsnitt i [season]. [card]: titeln i Continue watching
- * om den är en annan (samlingen eller säsongen). Går det inte att nollställa i spelaren göms titeln i raden i stället.
+ * Asks, and then resets a started movie or an episode in [season]. [card]: the title in Continue watching
+ * if it is another one (the collection or the season). If it can't be reset in the player, the title is hidden from the row instead.
  */
 fun askReset(a: MainActivity, id: Int, season: Int?, name: String, position: Long, card: Item?, after: () -> Unit) {
     android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -186,8 +186,8 @@ fun askReset(a: MainActivity, id: Int, season: Int?, name: String, position: Lon
         .show()
 }
 
-/* ----- Bläddra ----- */
-/** Titel, fakta, betyg och kort handling för den valda titeln, ovanför affischväggen. */
+/* ----- Browse ----- */
+/** Title, facts, ratings and a short plot for the chosen title, above the poster wall. */
 class WallInfo(a: MainActivity) {
     private val ui = a.ui
     private val title = ui.label("", 2.1f, bold = true, lines = 1)
@@ -218,7 +218,7 @@ class WallInfo(a: MainActivity) {
         title.text = item.name
         facts.text = parts.joinToString("  ·  ")
         val text = s?.overview.orEmpty()
-        // Handlingen tonas in när den kommer efteråt, men blinkar inte när bara betygen uppdateras.
+        // The plot fades in when it arrives later, but doesn't flash when only the ratings are updated.
         val late = shown === item && overview.text.isEmpty() && text.isNotEmpty()
         shown = item
         overview.text = text
@@ -267,7 +267,7 @@ class Browse(a: MainActivity, private var kind: String) : Screen(a) {
             add(ui.pill("Movies", "k-movies", kind == "movies") { switchKind("movies") })
             add(ui.pill("Collections", "k-collections", kind == "collections") { switchKind("collections") })
             add(ui.pill("TV Shows", "k-tv", kind == "tv") { switchKind("tv") })
-            // Gäller bara fliken man står på.
+            // Only applies to the tab you are on.
             add(ui.pill(ui.strong("Watched: ", if (showSeen) "Shown" else "Hidden"), "toggle") {
                 lib.toggleWatched(kind)
                 a.redraw("toggle")
@@ -314,7 +314,7 @@ class Browse(a: MainActivity, private var kind: String) : Screen(a) {
     }
 }
 
-/* ----- Samling ----- */
+/* ----- Collection ----- */
 class Collection(a: MainActivity, private val id: Int) : Screen(a) {
     private var selectedId: Int? = null
     private var selectedIndex = 0
@@ -324,14 +324,14 @@ class Collection(a: MainActivity, private val id: Int) : Screen(a) {
         loadingView()
         a.bg({ a.patient {
             val films = lib.filmsOf(id).sortedBy { if (it.year > 0) it.year else 9999 }
-            // Beskrivningen är ingen anledning att låta bli att visa filmerna.
+            // A missing description is no reason not to show the movies.
             val text = try { lib.summary(lib.byId[id] ?: Item.of(JSONObject().put("id", id).put("type", COLLECTION))).overview } catch (e: Api.Failure) { "" }
             text to films
         } }, { (text, films) -> if (current) build(title, text, films) }, { e -> if (current) a.failed(e) { render() } })
     }
 
     private fun build(title: String, overview: String, movies: List<Item>) {
-        // Filmerna i en samling följer inställningen för Collections.
+        // The movies in a collection follow the setting for Collections.
         val shown = movies.filter { lib.showWatched("collections") || !it.watched }
         val root = FrameLayout(a)
         val count = Ui.plural(movies.size, "movie", "movies") +

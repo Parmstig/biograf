@@ -15,7 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.concurrent.Executors
 
-/** Appens skal: skärmstacken, bakgrundsarbete och meddelanden. Själva skärmarna ligger i Screens.kt. */
+/** The app's shell: the screen stack, background work and messages. The screens themselves are in Screens.kt. */
 class MainActivity : Activity() {
     lateinit var ui: Ui
     lateinit var lib: Library
@@ -29,23 +29,23 @@ class MainActivity : Activity() {
     private lateinit var toastView: TextView
 
     val main = Handler(Looper.getMainLooper())
-    /** Läsning från spelaren. Nätet har egna trådar, så att ett långsamt internet aldrig stoppar biblioteket. */
+    /** Reads from the player. The web has threads of its own, so a slow internet connection never holds up the library. */
     private val workers = Executors.newFixedThreadPool(3)
     private val web = Executors.newFixedThreadPool(3)
-    /** Uppspelning och markeringar: en i taget, och aldrig i kö bakom läsningar. */
+    /** Playback and marks: one at a time, and never queued behind reads. */
     private val actions = Executors.newSingleThreadExecutor()
-    /** Kontrollen av sett-status och topplistans jämförelse med biblioteket. */
+    /** The check of watched status, and comparing the new titles with the library. */
     private val checker = Executors.newSingleThreadExecutor()
     private var checking = false
     private var recheck = false
-    /** Startsidans nya och kommande titlar. Räknas ut i bakgrunden: den letar i IMDb-filen (30 MB). */
+    /** The start page's new and upcoming titles. Worked out in the background: it searches the IMDb file (30 MB). */
     var picks = Picks()
         private set
-    /** Frågan om att läsa musikfiler ställs en gång per start. */
+    /** The question about reading music files is asked once per start. */
     private var askedForFiles = false
     private val stack = ArrayList<Screen>()
     private var loading = false
-    /** Raden under spinnern på laddningssidan. Finns bara tills biblioteket är inläst. */
+    /** The line below the spinner on the loading page. Only exists until the library has been read. */
     private var status: TextView? = null
     private val hideToast = Runnable { toastView.animate().alpha(0f).setDuration(250).start() }
 
@@ -62,22 +62,22 @@ class MainActivity : Activity() {
         lib.online = online
         discover = Discover(getSharedPreferences("discover", Context.MODE_PRIVATE))
         artists = Artists(getSharedPreferences("artists", Context.MODE_PRIVATE))
-        // IMDb-filen är ~9 MB att hämta och 30 MB att packa upp: en egen tråd, och först när startsidans bilder har laddats.
+        // The IMDb file is ~9 MB to fetch and 30 MB to unpack: a thread of its own, and only after the start page's pictures have loaded.
         Thread {
             try { Thread.sleep(30_000) } catch (e: InterruptedException) { return@Thread }
-            // Topplistan sorteras med IMDb-röster: rita om startsidan när filen kommit.
+            // The new titles are filtered by IMDb votes: redraw the start page once the file has arrived.
             if (!isDestroyed && online.refreshImdb()) main.post { updatePicks() }
         }.start()
         workers.execute {
             images.trim()
-            // Sparad data som inte längre används.
+            // Saved data that is no longer used.
             lib.tidy()
             deleteSharedPreferences("hot")
             online.tidy()
             artists.tidy()
             deleteSharedPreferences("taste")
         }
-        // Albumen hämtas i förväg, så att startsidan kan visa antalet.
+        // The albums are fetched in advance, so the start page can show how many there are.
         main.postDelayed({
             if (!isDestroyed) bg({ music.scan() }, { if (top is Home) redraw(window.currentFocus?.tag as? String) }, {})
         }, 8000)
@@ -100,11 +100,11 @@ class MainActivity : Activity() {
         load()
     }
 
-    /** Läs från spelaren i bakgrunden. */
+    /** Read from the player in the background. */
     fun <T> bg(work: () -> T, ok: (T) -> Unit, failed: (Exception) -> Unit = { toast(it.message ?: "Something went wrong") }) = run(workers, work, ok, failed)
-    /** Hämta från internet i bakgrunden. */
+    /** Fetch from the internet in the background. */
     fun <T> net(work: () -> T, ok: (T) -> Unit) = run(web, work, ok, {})
-    /** Något användaren bett om: spela eller markera. */
+    /** Something the user asked for: play or mark. */
     fun <T> act(work: () -> T, ok: (T) -> Unit, failed: (Exception) -> Unit) = run(actions, work, ok, failed)
 
     private fun <T> run(pool: java.util.concurrent.ExecutorService, work: () -> T, ok: (T) -> Unit, failed: (Exception) -> Unit) {
@@ -120,14 +120,14 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Blockerar (bakgrundstråd) tills bibliotekstjänsten svarar på en lätt fråga. */
+    /** Blocks (background thread) until the library service answers a light query. */
     private fun waitForLibrary() {
         var attempt = 0
         while (!isDestroyed) {
             try {
                 lib.ping()
                 return
-            } catch (e: Api.Failure) { /* inte än */ }
+            } catch (e: Api.Failure) { /* not yet */ }
             Thread.sleep(RETRY_DELAYS_MS[attempt.coerceAtMost(RETRY_DELAYS_MS.lastIndex)])
             attempt++
         }
@@ -135,14 +135,14 @@ class MainActivity : Activity() {
     }
 
     /**
-     * För arbete på bakgrundstråd: om biblioteket inte är redo väntar vi tills det svarar och
-     * försöker en gång till. Misslyckas det igen är felet äkta och skickas vidare.
+     * For work on a background thread: if the library is not ready we wait until it answers and
+     * try once more. If it fails again the error is real and is passed on.
      */
     fun <T> patient(work: () -> T): T {
         try {
             return work()
         } catch (e: Api.NotReady) {
-            // Spelaren ger samma felkod när något saknas på riktigt. Svarar tjänsten är felet äkta.
+            // The player gives the same error code when something really is missing. If the service answers, the error is real.
             if (lib.alive()) throw e
         }
         main.post { libraryLost() }
@@ -153,8 +153,8 @@ class MainActivity : Activity() {
     @Volatile private var watching = false
 
     /**
-     * Något tyder på att bibliotekstjänsten slutat svara. Kontrollera först: svarar den saknades bara
-     * en enskild bild eller detalj, och då händer ingenting. Annars bevaka den och ladda om skärmen när den är tillbaka.
+     * Something suggests the library service has stopped answering. Check first: if it does answer, only
+     * a single picture or detail was missing, and nothing happens. Otherwise watch it and reload the screen when it is back.
      */
     fun libraryLost() {
         if (watching || isDestroyed) return
@@ -192,7 +192,7 @@ class MainActivity : Activity() {
         content.addView(view, ui.fill())
     }
 
-    /** Sätter fokus där användaren var senast, annars på [fallback]. */
+    /** Puts the focus where the user last was, otherwise on [fallback]. */
     fun restoreFocus(screen: Screen, fallback: View?) {
         val saved = screen.focusKey?.let { content.findViewWithTag<View>(it) }?.takeIf { it.isFocusable }
         (saved ?: fallback)?.requestFocus()
@@ -218,13 +218,13 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Ritar om med fokus där det är just nu. */
+    /** Redraws with the focus where it is right now. */
     private fun showAgain() {
         remember()
         show()
     }
 
-    /** Ritar om samma skärm, till exempel efter att en inställning ändrats. */
+    /** Redraws the same screen, for example after a setting has changed. */
     fun redraw(key: String?) {
         top?.let {
             it.focusKey = key
@@ -244,7 +244,7 @@ class MainActivity : Activity() {
 
     private fun canReadFiles() = checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
-    /** Musiken läses som filer från delningarna. Android frågar en gång om lov. */
+    /** The music is read as files from the shares. Android asks for permission once. */
     fun askForFiles() {
         if (askedForFiles || canReadFiles()) return
         askedForFiles = true
@@ -255,7 +255,7 @@ class MainActivity : Activity() {
         if (requestCode == FILES && results.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) redraw(window.currentFocus?.tag as? String)
     }
 
-    /** Fjärrkontrollens mediaknappar styr musiken var man än är i appen. */
+    /** The remote's media keys control the music wherever you are in the app. */
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
         if (player.active) when (keyCode) {
             android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_PLAY, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> { player.toggle(); return true }
@@ -267,7 +267,7 @@ class MainActivity : Activity() {
         return super.onKeyDown(keyCode, event)
     }
 
-    /** Musikappen kan lägga sig överst när den börjar spela. Då tas Biograf tillbaka. */
+    /** The music app may put itself on top when it starts playing. Then Biograf is brought back. */
     private var reclaimUntil = 0L
 
     fun startedMusic() {
@@ -284,23 +284,23 @@ class MainActivity : Activity() {
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }, 1200)
         }
-        // Klocka och bildspel ska inte gå när appen inte syns. De startas igen när skärmen ritas om.
+        // The clock and slideshow must not run while the app isn't visible. They start again when the screen is redrawn.
         top?.leave()
     }
 
     override fun onResume() {
         super.onResume()
         player.start()
-        // Tillbaka från Zidoos spelare: läs om sedd-status.
+        // Back from Zidoo's player: read the watched status again.
         if (stack.isNotEmpty()) {
-            // Skärmar utan bibliotek (musiken) startar direkt igen, de andra när biblioteket är läst.
+            // Screens without the library (music) start again at once, the others once the library has been read.
             if (top?.usesLibrary == false) showAgain()
             refresh(false)
             refreshDiscover()
         }
     }
 
-    /** Laddningssidan vid start. Den står kvar tills biblioteket är inläst. */
+    /** The loading page at start. It stays until the library has been read. */
     private fun start() {
         val sub = ui.label("", 1.05f, Ui.MUTED).apply { setPadding(0, ui.px(1.6f), 0, 0) }
         status = sub
@@ -316,9 +316,9 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Läser biblioteket vid start. Strax efter att spelaren startat svarar den ofta med fel
-     * (till exempel "URL error") innan biblioteket är redo, så vi försöker igen tills det lyckas.
-     * Efter ett misslyckat försök väntar vi med en lätt fråga och läser hela biblioteket först när den går igenom.
+     * Reads the library at start. Shortly after the player has booted it often answers with an error
+     * (for example "URL error") before the library is ready, so we try again until it works.
+     * After a failed attempt we wait with a light query and only read the whole library once that gets through.
      */
     private fun load(attempt: Int = 0) {
         loading = true
@@ -344,8 +344,8 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Nya och kommande titlar hämtas i bakgrunden högst en gång per dygn. Startsidan väntar aldrig på dem.
-     * Misslyckas det görs ett nytt försök efter några minuter.
+     * New and upcoming titles are fetched in the background at most once a day. The start page never waits for them.
+     * If it fails, a new attempt is made after a few minutes.
      */
     fun refreshDiscover() {
         main.removeCallbacks(retryDiscover)
@@ -360,7 +360,7 @@ class MainActivity : Activity() {
 
     private fun findPicks(rows: List<Item>) = Picks.of(discover, rows + lib.members.values.flatten(), online)
 
-    /** Räknar om raderna när listorna, biblioteket eller IMDb-filen ändrats. */
+    /** Works out the rows again when the lists, the library or the IMDb file have changed. */
     fun updatePicks(always: Boolean = false) {
         if (checker.isShutdown) return
         checker.execute {
@@ -368,14 +368,14 @@ class MainActivity : Activity() {
             main.post {
                 if (isDestroyed || (!always && p.same(picks))) return@post
                 picks = p
-                // Affischerna kommer långsamt: börja direkt, i den ordning de visas.
+                // The posters arrive slowly: start at once, in the order they are shown.
                 (p.hot + p.upcoming).filter { it.tall }.forEach { images.load(it.image) {} }
                 (top as? Home)?.picksArrived()
             }
         }
     }
 
-    /** Kontrollerar sett-status i bakgrunden och ritar om om något var fel. */
+    /** Checks the watched status in the background and redraws if something was wrong. */
     private fun check() {
         if (checker.isShutdown) return
         if (checking) { recheck = true; return }
@@ -392,7 +392,7 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Läser om biblioteket. [loud]: användaren valde Reload. Då hämtas även bilder och beskrivningar på nytt. */
+    /** Reads the library again. [loud]: the user chose Reload. Then pictures and descriptions are fetched again too. */
     fun refresh(loud: Boolean) {
         if (loading) return
         loading = true

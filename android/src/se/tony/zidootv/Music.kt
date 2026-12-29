@@ -9,11 +9,11 @@ import android.os.Looper
 import android.os.SystemClock
 import java.nio.ByteOrder
 
-/* ---------- Musikbiblioteket ----------
-   Zidoos musikapp har redan läst in musiken (album, artister, omslag), och den spelar flerkanalsljud som det är.
-   Androids egen spelare blandar ner till stereo. Därför spelar musikappen ljudet, och Biograf visar
-   listorna och oscilloskopet och styr uppspelningen över spelarens API. Ingen av Zidoos sidor dokumenterar
-   anropen för album; de kommer från Zidoos fjärrkontrollapp (samma som Home Assistant-integrationen använder). */
+/* ---------- The music library ----------
+   Zidoo's music app has already scanned the music (albums, artists, covers), and it plays multichannel audio as it is.
+   Android's own player mixes down to stereo. So the music app plays the sound, while Biograf shows
+   the lists and the oscilloscope and controls playback through the player's API. None of Zidoo's pages document
+   the album calls; they come from Zidoo's remote control app (the same ones the Home Assistant integration uses). */
 
 class Album(val id: Int, val name: String, val count: Int) {
     val cover get() = "ZidooMusicControl/v2/getImage?id=$id&music_type=1&type=1&target=16&w=400"
@@ -28,7 +28,7 @@ class Music {
         private set
     private val tracks = HashMap<Int, List<Track>>()
 
-    /** Alla album i musikappen. Bakgrundstråd. */
+    /** All albums in the music app. Background thread. */
     fun scan(): List<Album> {
         val list = Api.get("MusicControl/v2/getAlbums?start=0&count=2000").optJSONArray("array").objects()
             .map { Album(it.optInt("id"), it.text("name"), it.optInt("count")) }
@@ -41,7 +41,7 @@ class Music {
 
     fun cachedTracks(album: Album): List<Track>? = synchronized(tracks) { tracks[album.id] }
 
-    /** Låtarna på ett album, i skivans ordning. Bakgrundstråd. */
+    /** The tracks of an album, in the order of the record. Background thread. */
     fun tracks(album: Album): List<Track> {
         cachedTracks(album)?.let { return it }
         val list = Api.get("MusicControl/v2/getAlbumMusics?id=${album.id}&start=0&count=2000").optJSONArray("array").objects().map {
@@ -58,8 +58,8 @@ class Music {
     }
 }
 
-/* ---------- Uppspelningen i musikappen ----------
-   Läget hämtas två gånger i sekunden medan Biograf syns. Mellan svaren räknas positionen fram med klockan. */
+/* ---------- Playback in the music app ----------
+   The state is fetched twice a second while Biograf is visible. Between answers the position is worked out from the clock. */
 class MusicPlayer(private val onChange: () -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var polling = false
@@ -67,7 +67,7 @@ class MusicPlayer(private val onChange: () -> Unit) {
 
     var playing = false
         private set
-    /** Musikappen har något på gång (spelar eller pausad). */
+    /** The music app has something going (playing or paused). */
     var active = false
         private set
     var trackId = -1
@@ -80,7 +80,7 @@ class MusicPlayer(private val onChange: () -> Unit) {
         private set
     var albumId = -1
         private set
-    /** Hela sökvägen till filen, för oscilloskopet. */
+    /** The full path of the file, for the oscilloscope. */
     var path: String? = null
         private set
     /** "FLAC · 48 kHz · 24 bit · 5.1". */
@@ -88,7 +88,7 @@ class MusicPlayer(private val onChange: () -> Unit) {
         private set
     var duration = 0L
         private set
-    /** Artist, album och sökväg för låten har inte gått att hämta än. */
+    /** The artist, album and path of the track could not be fetched yet. */
     @Volatile private var missingInfo = false
     private var reported = 0L
     private var reportedAt = 0L
@@ -122,7 +122,7 @@ class MusicPlayer(private val onChange: () -> Unit) {
         var newPath: String? = null
         var info: org.json.JSONObject? = null
         if (id != -1 && (id != trackId || missingInfo)) {
-            // Ny låt: sökväg, artist och album finns i det äldre anropet.
+            // New track: the path, artist and album are in the older call.
             info = try { Api.get("ZidooMusicControl/getPlayStatus").obj("music") } catch (e: Exception) { null }
             newPath = info?.text("path")?.ifEmpty { null } ?: info?.text("url")?.ifEmpty { null }
         }
@@ -159,19 +159,19 @@ class MusicPlayer(private val onChange: () -> Unit) {
 
     private fun send(path: String, after: () -> Unit = {}) {
         Thread {
-            // Aldrig två gånger: "nästa låt" skulle då hoppa över en.
+            // Never twice: "next track" would then skip one.
             try { Api.get(path, retry = false) } catch (e: Exception) { }
             main.post(after)
         }.start()
     }
 
-    /** Spelar albumet från [track]. */
+    /** Plays the album from [track]. */
     fun play(album: Album, track: Track) {
         send("MusicControl/v2/playMusic?type=4&id=${album.id}&musicId=${track.id}&music_type=0&trackIndex=1&sort=0")
     }
 
     fun toggle() {
-        // Svara direkt på knappen; nästa läsning bekräftar.
+        // Respond to the button at once; the next read confirms.
         playing = !playing
         reported = position
         reportedAt = SystemClock.uptimeMillis()
@@ -190,24 +190,24 @@ class MusicPlayer(private val onChange: () -> Unit) {
     }
 }
 
-/* ---------- Oscilloskopet ----------
-   Samma fil avkodas en gång till här, bara för bilden. Ljudet spelas av Zidoos musikapp, så inget
-   tillstånd att spela in ljud behövs. Avkodningen ligger några sekunder före spelaren; vid sökning eller ny låt
-   börjar den om där spelaren är. Kanalerna blandas till vänster och höger (center och surround med). */
+/* ---------- The oscilloscope ----------
+   The same file is decoded once more here, just for the picture. The sound is played by Zidoo's music app, so no
+   permission to record audio is needed. Decoding stays a few seconds ahead of the player; on a seek or a new track
+   it starts over where the player is. The channels are mixed to left and right (centre and surround included). */
 class Waveform(private val path: String) {
-    /** Bildrutor (vänster/höger) i en ring. Bildruta f ligger på plats f % CAP. */
+    /** Frames (left/right) in a ring. Frame f is at position f % CAP. */
     private val left = FloatArray(CAP)
     private val right = FloatArray(CAP)
     @Volatile var rate = 48000
         private set
-    /** Tiden (µs) för bildruta 0 efter senaste sökning, och hur många bildrutor som avkodats sedan dess. */
+    /** The time (µs) of frame 0 after the latest seek, and how many frames have been decoded since then. */
     @Volatile private var baseUs = 0L
     @Volatile private var frames = 0L
     @Volatile private var want = 0L
     @Volatile private var running = true
     @Volatile var failed = false
         private set
-    /** "FLAC · 48 kHz · 5.1", när filen är öppnad. */
+    /** "FLAC · 48 kHz · 5.1", once the file is open. */
     @Volatile var info: String? = null
         private set
     private val lock = Object()
@@ -221,8 +221,8 @@ class Waveform(private val path: String) {
     }
 
     /**
-     * Kopierar [n] bildrutor från tiden [us] in i [l]/[r]. Falskt om de inte är avkodade än.
-     * Sätter också var spelaren är, så att avkodningen håller sig strax före.
+     * Copies [n] frames from the time [us] into [l]/[r]. False if they haven't been decoded yet.
+     * Also records where the player is, so that decoding stays just ahead.
      */
     fun read(us: Long, n: Int, l: FloatArray, r: FloatArray): Boolean {
         want = us
@@ -266,7 +266,7 @@ class Waveform(private val path: String) {
 
             while (running) {
                 val w = want
-                // Spelaren hoppade (sökning) eller avkodningen har hamnat efter: börja om där spelaren är.
+                // The player jumped (seek) or decoding has fallen behind: start over where the player is.
                 if (resync || w < oldestUs() - 300_000 || w > newestUs() + 1_500_000) {
                     ex.seekTo(w, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
                     c.flush()
@@ -277,7 +277,7 @@ class Waveform(private val path: String) {
                     }
                     resync = false
                 }
-                // Tillräckligt långt före spelaren: vänta.
+                // Far enough ahead of the player: wait.
                 if (newestUs() > want + AHEAD_US) {
                     Thread.sleep(15)
                     continue
@@ -313,7 +313,7 @@ class Waveform(private val path: String) {
                         }
                         c.releaseOutputBuffer(o, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
-                            // Slutet: vänta tills spelaren söker bakåt eller låten byts.
+                            // The end: wait until the player seeks backwards or the track changes.
                             while (running) {
                                 if (want < oldestUs() - 300_000) { resync = true; break }
                                 Thread.sleep(50)
@@ -332,7 +332,7 @@ class Waveform(private val path: String) {
         }
     }
 
-    /** Blandar ner till två kanaler. Ordningen i 5.1 och 7.1: VF, HF, C, LFE, VB, HB (VS, HS). */
+    /** Mixes down to two channels. The order in 5.1 and 7.1: FL, FR, C, LFE, BL, BR (SL, SR). */
     private fun store(buf: java.nio.ByteBuffer, channels: Int, float: Boolean) {
         val ch = channels.coerceAtLeast(1)
         val count = buf.remaining() / (ch * if (float) 4 else 2)
@@ -362,7 +362,7 @@ class Waveform(private val path: String) {
     }
 
     private companion object {
-        /** Fyra sekunder vid 48 kHz, drygt två vid 96 kHz. */
+        /** Four seconds at 48 kHz, just over two at 96 kHz. */
         const val CAP = 192_000
         const val AHEAD_US = 1_000_000L
     }

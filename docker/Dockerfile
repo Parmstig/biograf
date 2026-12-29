@@ -1,5 +1,5 @@
-# Byggmiljö för Zidoo TV. Allt Android-verktyg ligger i den här containern,
-# inget installeras på datorn.
+# Build environment for Biograf. All the Android tools live in this container,
+# nothing is installed on the computer.
 FROM eclipse-temurin:17-jdk-jammy
 
 RUN apt-get update \
@@ -18,7 +18,7 @@ RUN yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/nu
       "platforms;android-34" "build-tools;34.0.0" "platform-tools" > /dev/null \
  && chmod -R a+rX $ANDROID_HOME
 
-# Kotlin-kompilatorn. Inget Gradle: bygget är fortfarande ett enda litet skript.
+# The Kotlin compiler. No Gradle: the build is still a single small script.
 RUN wget -q https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip -O /tmp/kotlin.zip \
  && unzip -q /tmp/kotlin.zip -d /opt \
  && rm /tmp/kotlin.zip \

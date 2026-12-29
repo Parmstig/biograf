@@ -30,7 +30,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import kotlin.math.max
 
-/** Alla mått anges i rem, där 1 rem = 1/96 av skärmbredden, så att allt skalar lika på alla upplösningar. */
+/** All sizes are in rem, where 1 rem = 1/96 of the screen width, so everything scales the same at any resolution. */
 class Ui(val ctx: Context) {
     val rem: Float = ctx.resources.displayMetrics.let { max(it.widthPixels, it.heightPixels) } / 96f
 
@@ -53,7 +53,7 @@ class Ui(val ctx: Context) {
             }
         }
 
-    /** "Watched: **Hidden**": sista delen fet. */
+    /** "Watched: **Hidden**": the last part in bold. */
     fun strong(prefix: String, value: String) = SpannableString(prefix + value).apply {
         setSpan(StyleSpan(Typeface.BOLD), prefix.length, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
@@ -71,7 +71,7 @@ class Ui(val ctx: Context) {
         v.setOnFocusChangeListener { _, on ->
             bg.setColor(if (on) INK else normalBg)
             v.setTextColor(if (on) 0xFF0B0E14.toInt() else normalText)
-            // Ingen förstoring: den valda knappen syns på färgen, och då kan inget klippas av.
+            // No enlarging: the colour shows which button is chosen, and then nothing can be clipped.
         }
     }
 
@@ -87,7 +87,7 @@ class Ui(val ctx: Context) {
             focusable(this, key, if (primary) GOLD else 0x1FFFFFFF, if (primary) 0xFF17110A.toInt() else INK, false, 3f, onClick)
         }
 
-    /** Stor knapp på hemskärmen: "Movies  283 unwatched". */
+    /** Large button on the start page: "Movies  283 unwatched". */
     fun category(title: String, sub: String, key: String, onClick: () -> Unit) = button(
         SpannableString("$title   $sub").apply {
             setSpan(RelativeSizeSpan(1.35f), 0, title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -95,13 +95,13 @@ class Ui(val ctx: Context) {
         }, key, onClick = onClick
     )
 
-    /** BIOGRAF med guldprick. */
+    /** BIOGRAF with a gold dot. */
     fun brand() = label(SpannableString("●  BIOGRAF").apply {
         setSpan(ForegroundColorSpan(GOLD), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         setSpan(RelativeSizeSpan(.6f), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }, 1f, bold = true).apply { letterSpacing = .45f }
 
-    /** Betygsbricka: källan i guld, värdet i vitt. "IMDb  8.3  805k". Guldkant när betyget är hämtat från nätet. */
+    /** Rating badge: the source in gold, the value in white. "IMDb  8.3  805k". Gold border when the rating was fetched from the web. */
     fun rating(it: Ratings.Item) = chip(SpannableString("${it.source}  ${it.value}").apply {
         setSpan(ForegroundColorSpan(GOLD), 0, it.source.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }, if (it.online) GOLD else CHIP_EDGE)
@@ -161,8 +161,8 @@ class Ui(val ctx: Context) {
 }
 
 /**
- * Bakgrundsbilden. Ritas bara medan den tonar, sedan ligger den still och kostar ingenting.
- * Medvetet utan zoomanimering: den rörde hela skärmen i varje bildruta.
+ * The backdrop. Only drawn while it fades, after that it sits still and costs nothing.
+ * Deliberately without a zoom animation: it moved the whole screen on every frame.
  */
 class BackdropView(ctx: Context, private val images: Images) : View(ctx) {
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -186,10 +186,10 @@ class BackdropView(ctx: Context, private val images: Images) : View(ctx) {
         images.load(path, { wantedPath == path }) { bmp ->
             if (wantedPath != path) return@load
             if (bmp == null) {
-                // Behåll bilden som visas, och låt nästa försök gå fram.
+                // Keep the picture being shown, and let the next attempt through.
                 wantedPath = null
             } else if (!isAttachedToWindow) {
-                // Bilden fanns redan i minnet: visa den direkt, utan toning.
+                // The picture was already in memory: show it at once, without fading.
                 cur = bmp
                 mix = 1f
                 invalidate()
@@ -218,7 +218,7 @@ class BackdropView(ctx: Context, private val images: Images) : View(ctx) {
     }
 
     private fun draw(c: Canvas, bmp: Bitmap, alpha: Int) {
-        // Beskär till skärmens format i stället för att dra ut bilden.
+        // Crop to the shape of the screen instead of stretching the picture.
         val want = width / height.toFloat()
         val have = bmp.width / bmp.height.toFloat()
         if (have > want) {

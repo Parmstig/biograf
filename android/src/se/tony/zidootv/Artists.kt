@@ -8,24 +8,24 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Bilder på artisten som spelas, från Wikimedia Commons. Ingen nyckel behövs.
+ * Pictures of the artist being played, from Wikimedia Commons. No key needed.
  *
- * Artisten letas upp på Wikidata (en träff med MusicBrainz-id är en artist eller ett band). Bilderna är
- * artistens huvudbild plus filer på Commons som är märkta med att de föreställer artisten ("depicts").
- * Logotyper, skivomslag och liknande sorteras bort. Svaren sparas i 30 dagar, tomma svar i en vecka.
+ * The artist is looked up on Wikidata (a hit with a MusicBrainz id is an artist or a band). The pictures are
+ * the artist's main picture plus files on Commons tagged as showing the artist ("depicts").
+ * Logos, record covers and the like are filtered out. Answers are kept for 30 days, empty ones for a week.
  */
 class Artists(private val prefs: SharedPreferences) {
     class Photo(val url: String, val credit: String)
 
     private val memory = HashMap<String, List<Photo>>()
 
-    /** Bakgrundstråd. Tom lista om inget hittas. */
+    /** Background thread. Empty list if nothing is found. */
     fun photos(artist: String): List<Photo> {
         val key = artist.trim().lowercase()
         if (key.isEmpty()) return emptyList()
         synchronized(memory) { memory[key] }?.let { return it }
         cached(key)?.let { synchronized(memory) { memory[key] = it }; return it }
-        // Hela namnet först ("Simon & Garfunkel"), sedan var och en om det är flera ("A feat. B", "A; B").
+        // The full name first ("Simon & Garfunkel"), then each one if there are several ("A feat. B", "A; B").
         var found = lookup(artist.trim())
         if (found.isEmpty()) {
             val parts = artist.split(Regex("\\s*(;|/|,|&| feat\\.? | ft\\.? | featuring | and | with )\\s*", RegexOption.IGNORE_CASE)).map { it.trim() }.filter { it.length > 1 }
@@ -38,8 +38,8 @@ class Artists(private val prefs: SharedPreferences) {
     }
 
     /**
-     * Reserven när artisten saknar bilder: utvalda foton (Featured pictures) på Commons av konserter, instrument,
-     * landskap och natthimmel, slumpvis blandade. Ett nytt urval varje vecka.
+     * The fallback when the artist has no pictures: featured pictures on Commons of concerts, instruments,
+     * landscapes and night skies, shuffled. A new selection every week.
      */
     fun mood(): List<Photo> {
         synchronized(memory) { memory[MOOD] }?.let { return it }
@@ -60,7 +60,7 @@ class Artists(private val prefs: SharedPreferences) {
         if (hits.isNullOrEmpty()) return emptyList()
         val entities = get("https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&props=claims&ids=" + hits.joinToString("|"))
             ?.obj("entities") ?: return emptyList()
-        // Sökträffarnas ordning, första som har ett MusicBrainz-id för artister.
+        // In the order of the search hits, the first one with a MusicBrainz artist id.
         val id = hits.firstOrNull { entities.obj(it).obj("claims").has("P434") } ?: return emptyList()
         val main = entities.obj(id).obj("claims").optJSONArray("P18").objects()
             .mapNotNull { it.obj("mainsnak").obj("datavalue").optString("value", null) }
@@ -79,7 +79,7 @@ class Artists(private val prefs: SharedPreferences) {
     private fun files(titles: List<String>, keep: ((String) -> Boolean)?): List<Photo> =
         pages(get("https://commons.wikimedia.org/w/api.php?action=query&format=json&titles=" + Uri.encode(titles.joinToString("|")) + INFO), keep)
 
-    /** Bilderna ur ett svar från Commons: bara jpeg, tillräckligt stora och inte för smala. */
+    /** The pictures in an answer from Commons: only jpeg, large enough and not too narrow. */
     private fun pages(d: JSONObject?, keep: ((String) -> Boolean)?): List<Photo> {
         val pages = d?.obj("query")?.optJSONObject("pages") ?: return emptyList()
         val out = ArrayList<Photo>()
@@ -132,7 +132,7 @@ class Artists(private val prefs: SharedPreferences) {
         prefs.edit().putString("a.$key", JSONObject().put("at", System.currentTimeMillis()).put("p", arr).toString()).apply()
     }
 
-    /** Tar bort sparade svar som är för gamla. */
+    /** Removes saved answers that are too old. */
     fun tidy() {
         val now = System.currentTimeMillis()
         val e = prefs.edit()
@@ -146,7 +146,7 @@ class Artists(private val prefs: SharedPreferences) {
     private companion object {
         const val MAX = 16
         const val MOOD = "__mood"
-        /** Kategori och hur många bilder som hämtas därifrån. */
+        /** Category, and how many pictures to fetch from it. */
         val MOOD_SETS = listOf(
             "Featured_pictures_of_concerts" to 20,
             "Featured_pictures_of_musical_instruments" to 10,
@@ -155,7 +155,7 @@ class Artists(private val prefs: SharedPreferences) {
         )
         const val WEEK = 7L * 24 * 3600 * 1000
         const val MONTH = 30L * 24 * 3600 * 1000
-        /** 1920 är en av Wikimedias standardbredder för miniatyrer. */
+        /** 1920 is one of Wikimedia's standard thumbnail widths. */
         const val INFO = "&prop=imageinfo&iiprop=url%7Csize%7Cmime%7Cextmetadata&iiurlwidth=1920&iiextmetadatafilter=Artist%7CLicenseShortName"
         val JUNK = listOf("logo", "cover", "vinyl", "poster", "flier", "flyer", "ticket", "sleeve", "label", "album", "single", "setlist", "autograph", "signature", "track sheet")
     }

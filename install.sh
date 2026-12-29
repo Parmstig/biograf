@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Installerar dist/ZidooTV.apk på Zidoon över nätverket med adb (från containern).
-# Kräver att nätverks-ADB/USB-felsökning är påslaget på spelaren.
-# Första gången visar tv:n en fråga om att tillåta datorn: välj "Tillåt alltid".
+# Installs dist/ZidooTV.apk on the Zidoo over the network with adb (from the container).
+# Requires network ADB/USB debugging to be enabled on the player.
+# The first time, the TV asks whether to allow the computer: choose "Always allow".
+# Usage: ./install.sh <IP address of the player>
 set -euo pipefail
 cd "$(dirname "$0")"
-PLAYER="${1:-192.168.1.24}"
+PLAYER="${1:?Usage: ./install.sh <IP address of the player>}"
 mkdir -p .adb
 docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD":/src -v "$PWD/.adb":/tmp/.android zidoo-tv-builder bash -c "
@@ -12,4 +13,4 @@ docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
     adb -s $PLAYER:5555 wait-for-device &&
     adb -s $PLAYER:5555 install -r /src/dist/ZidooTV.apk &&
     adb -s $PLAYER:5555 shell monkey -p se.tony.zidootv -c android.intent.category.LAUNCHER 1 > /dev/null &&
-    echo 'Installerad och startad.'"
+    echo 'Installed and started.'"

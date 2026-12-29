@@ -8,10 +8,10 @@ const val COLLECTION = 2
 const val SHOW = 3
 const val SEASON = 4
 const val EPISODE = 5
-/** Samling som användaren gjort själv. Visas som en vanlig samling. */
+/** A collection made by the user. Shown as an ordinary collection. */
 const val USER_COLLECTION = 6
 
-/** optString ger texten "null" för JSON-null. Den här ger tom text. */
+/** optString returns the text "null" for JSON null. This one returns empty text. */
 fun JSONObject.text(key: String): String = if (isNull(key)) "" else optString(key, "")
 fun JSONObject.obj(key: String): JSONObject = optJSONObject(key) ?: JSONObject()
 fun JSONArray?.objects(): List<JSONObject> {

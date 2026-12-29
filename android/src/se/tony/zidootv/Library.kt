@@ -10,25 +10,25 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
-/** Sidstorlek mot biblioteket. 402 titlar tar ett anrop på 0,2-0,6 s. */
+/** Page size for library requests. 402 titles take one call of 0.2-0.6 s. */
 private const val PAGE = 2000
 
-/** Spelarens API. Allt här blockerar och körs på bakgrundstrådar. */
+/** The player's API. Everything here blocks and runs on background threads. */
 object Api {
     const val BASE = "http://127.0.0.1:9529/"
     private const val BUSY_MS = 700L
 
     open class Failure(message: String) : Exception(message)
-    /** Spelaren svarar men bibliotekstjänsten är inte igång (803/804, "Url error"). Går över av sig själv. */
+    /** The player answers but the library service is not running (803/804, "Url error"). Passes by itself. */
     open class NotReady : Failure("The player's library is not ready")
 
-    /** Inget svar alls. */
+    /** No answer at all. */
     class Silent : Failure("The player is not responding")
     private class Busy : NotReady()
 
     /**
-     * 804 kan bara betyda att spelaren är upptagen, till exempel precis efter en skrivning. Då försöker vi en gång till.
-     * [retry] = false för sådant som inte får ske två gånger, och för den lätta frågan om tjänsten lever.
+     * 804 may simply mean the player is busy, for example right after a write. Then we try once more.
+     * [retry] = false for things that must not happen twice, and for the light query asking if the service is alive.
      */
     fun get(path: String, retry: Boolean = true): JSONObject {
         if (!retry) return once(path)
@@ -84,7 +84,7 @@ class Item(
     val id: Int, val type: Int, val name: String, var year: Int, var vote: Double,
     val is4k: Boolean, val isHdr: Boolean, var position: Long, var duration: Long, var watched: Boolean
 ) {
-    /** Som listan sa. Saknas statusen kan titeln ändå vara sedd: se [Library.check]. */
+    /** As the list said. If the status is missing the title may still be watched: see [Library.check]. */
     val listed = watched
     val inProgress get() = !watched && State.resumable(position, duration)
     val progress get() = if (inProgress && duration > 0) (position.toFloat() / duration).coerceAtMost(1f) else 0f
@@ -102,25 +102,25 @@ class Summary(
     val overview: String = "", val year: Int = 0, val cert: String = "",
     val genres: List<String> = emptyList(), val runtimeMs: Long = 0, val seasons: Int = 0,
     val ratings: Ratings = Ratings(), val imdbId: String = "",
-    /** Seriens id hos TMDb och TVDb, för att hitta IMDb-id. */
+    /** The id of the series at TMDb and TVDb, used to find its IMDb id. */
     val tmdb: Int = 0, val tvdb: Int = 0
 ) {
     fun with(r: Ratings, imdb: String) = Summary(overview, year, cert, genres, runtimeMs, seasons, r, imdb, tmdb, tvdb)
 }
 
 /**
- * Betyg ur Zidoos detaljer: displayRating med displayRatingType 2 är IMDb, voteAverage är TMDB
- * och ratingTomatoes är Rotten Tomatoes. 0 eller tom text betyder att betyget saknas.
+ * Ratings from Zidoo's details: displayRating with displayRatingType 2 is IMDb, voteAverage is TMDB
+ * and ratingTomatoes is Rotten Tomatoes. 0 or empty text means the rating is missing.
  */
 class Ratings(
     val imdb: Double = 0.0, val imdbVotes: Long = 0, val tmdb: Double = 0.0, val tomatoes: String = "",
-    /** Sant när värdet kommer från nätet (OnlineRatings) i stället för Zidoo. */
+    /** True when the value comes from the web (OnlineRatings) instead of Zidoo. */
     val imdbOnline: Boolean = false, val tomatoesOnline: Boolean = false
 ) {
-    /** Ett betyg att visa: källa, värde och om det är hämtat från nätet. */
+    /** A rating to show: source, value and whether it was fetched from the web. */
     class Item(val source: String, val value: String, val online: Boolean)
 
-    /** Till exempel IMDb "8.3  805k". Bara de betyg som finns. */
+    /** For example IMDb "8.3  805k". Only the ratings that exist. */
     fun items(): List<Item> = ArrayList<Item>().apply {
         if (imdb > 0) add(Item("IMDb", one(imdb) + (if (imdbVotes > 0) "  " + votes(imdbVotes) else ""), imdbOnline))
         if (tmdb > 0) add(Item("TMDB", one(tmdb), false))
@@ -148,7 +148,7 @@ class Ratings(
     }
 }
 
-/** Ett betyg på skalan 0-10. Serier från TVDb har ett popularitetstal (221701) på samma plats: det är inget betyg. */
+/** A rating from 0 to 10. Series from TVDb have a popularity number (221701) in the same place: that is no rating. */
 fun score(v: Double) = if (v.isNaN() || v > 10) 0.0 else v
 
 fun runtime(ms: Long): String {
@@ -180,30 +180,30 @@ fun formats(name: String): List<String> {
     return out
 }
 
-/** Biblioteket och allt som hör till: läsning, sortering, sedd-status och uppspelning. */
+/** The library and everything that belongs to it: reading, sorting, watched status and playback. */
 class Library(private val prefs: SharedPreferences) {
-    /** Färska betyg utanför Zidoo. Saknas den används Zidoos egna. */
+    /** Fresh ratings from outside Zidoo. If missing, Zidoo's own are used. */
     var online: OnlineRatings? = null
     @Volatile var items: List<Item> = emptyList()
-    /** Raden "Continue watching": pågående titlar, senast spelade först. */
+    /** The row "Continue watching": titles in progress, last played first. */
     @Volatile var continuing: List<Item> = emptyList()
 
     @Volatile var byId: Map<Int, Item> = emptyMap()
-    /** Filmerna i varje samling. Fylls av [check]. */
+    /** The movies in each collection. Filled in by [check]. */
     @Volatile var members: Map<Int, List<Item>> = emptyMap()
         private set
     private var rank: Map<Int, Int> = emptyMap()
     private val last = HashMap<Int, Long>()
 
-    /** En titel på väggen eller en film i en samling. */
+    /** A title on the wall or a movie in a collection. */
     fun find(id: Int): Item? = byId[id] ?: members.values.firstNotNullOfOrNull { l -> l.firstOrNull { it.id == id } }
-    /** Alla filmer, även de i samlingar. */
+    /** All movies, including those in collections. */
     private fun allMovies(): List<Item> = (items.filter { it.type == MOVIE } + members.values.flatten()).distinctBy { it.id }
 
-    /** Samlingen som filmen ligger i. */
+    /** The collection the movie belongs to. */
     fun collectionOf(movie: Int): Item? = members.entries.firstOrNull { (_, l) -> l.any { it.id == movie } }?.let { byId[it.key] }
 
-    /** Titlar på väggen som delar genrer med [id]. Spelaren listar varje genre på under en tiondels sekund. */
+    /** Titles on the wall that share genres with [id]. The player lists each genre in less than a tenth of a second. */
     fun similar(id: Int, genres: List<Int>, movie: Boolean): List<Item> {
         val lists = genres.take(3).map { g ->
             Api.get("ZidooPoster/filter?source=-1&videoType=-1&genre=$g&year=&sort=0&page=1&count=50").optJSONArray("data").objects()
@@ -212,12 +212,12 @@ class Library(private val prefs: SharedPreferences) {
         return Fresh.similar(lists, setOf(id), { byId[it]?.vote ?: 0.0 }, 14).mapNotNull { byId[it] }
     }
 
-    /** Visa sedda eller inte, var för sig för "movies", "collections" och "tv". Utgår från den gamla gemensamma inställningen. */
+    /** Show watched titles or not, separately for "movies", "collections" and "tv". Starts from the old shared setting. */
     fun showWatched(kind: String) = prefs.getBoolean("showWatched.$kind", false)
     fun setShowWatched(kind: String, show: Boolean) = prefs.edit().putBoolean("showWatched.$kind", show).apply()
     /**
-     * Städar sparad data som inte längre används: egna uppspelningstider ("played.*", spelaren har egna)
-     * och den gamla gemensamma Watched-inställningen, som först flyttas över till varje kategori.
+     * Cleans up saved data that is no longer used: our own play times ("played.*", the player has its own)
+     * and the old shared Watched setting, which is first carried over to each category.
      */
     fun tidy() {
         val e = prefs.edit()
@@ -242,7 +242,7 @@ class Library(private val prefs: SharedPreferences) {
     private val summaries = ConcurrentHashMap<Int, Summary>()
     private var roots: List<String>? = null
 
-    /** Hela listan i ett anrop för de flesta bibliotek. Svarets "total" stämmer inte, så vi bläddrar tills sidan inte är full. */
+    /** The whole list in one call for most libraries. The answer's "total" is wrong, so we page until a page is not full. */
     private fun pageAll(type: Int): List<JSONObject> {
         val out = ArrayList<JSONObject>()
         val seen = HashSet<Int>()
@@ -256,12 +256,12 @@ class Library(private val prefs: SharedPreferences) {
         }
     }
 
-    /** Lätt fråga (~30 ms) om biblioteket svarar. Kastar Api.Failure om spelaren inte är redo. */
+    /** Light query (~30 ms) to see if the library answers. Throws Api.Failure if the player is not ready. */
     fun ping() {
         Api.get("ZidooPoster/v2/getAggregations?type=0&start=0&count=1", retry = false)
     }
 
-    /** Svarar bibliotekstjänsten? Skiljer "tjänsten är nere" från "just den här saken saknas". */
+    /** Does the library service answer? Tells "the service is down" from "just this one thing is missing". */
     fun alive(): Boolean = try {
         ping()
         true
@@ -269,13 +269,13 @@ class Library(private val prefs: SharedPreferences) {
         false
     }
 
-    /* ---------- Läsning ----------
-       read() och check() blockerar och körs på bakgrundstrådar. publish() körs på huvudtråden och är det enda
-       som ändrar listorna, så att en läsning och en markering aldrig krockar. */
+    /* ---------- Reading ----------
+       read() and check() block and run on background threads. publish() runs on the main thread and is the only thing
+       that changes the lists, so a read and a mark never collide. */
 
     class Snapshot(val at: Long, val rows: List<Item>, val recent: List<Int>?, val going: List<Item>?, val last: Map<Int, Long>)
 
-    /** Läser listorna. [all]: glöm även sparade beskrivningar (Reload). */
+    /** Reads the lists. [all]: also forget saved descriptions (Reload). */
     fun read(all: Boolean): Snapshot {
         val at = now()
         val rows = pageAll(0).map { Item.of(it) }
@@ -289,13 +289,13 @@ class Library(private val prefs: SharedPreferences) {
         return Snapshot(at, rows, recent, going, list.indices.associate { i -> list[i].id to (times[i] ?: 0L) })
     }
 
-    /** Tar en läsning i bruk. Svarar med ID:n som bytt titel (biblioteket har byggts om), vars bilder är inaktuella. */
+    /** Puts a read into use. Returns the IDs that changed title (the library was rebuilt), whose pictures are out of date. */
     fun publish(s: Snapshot): List<Int> {
         for (r in s.rows) {
             val v = seen[key(r)] ?: continue
             when {
                 r.type == COLLECTION -> r.watched = v
-                // Listan har varken status eller position: det är så de felaktiga raderna ser ut.
+                // The list has neither status nor position: that is what the incorrect rows look like.
                 r.type == MOVIE -> if (!r.watched && r.position <= 0) r.watched = v
                 r.watched -> r.watched = v
             }
@@ -305,7 +305,7 @@ class Library(private val prefs: SharedPreferences) {
         byId = s.rows.associateBy { it.id }
         items = s.rows
         members = members.filterKeys { byId[it]?.type == COLLECTION }
-        // Det kontrollen hittade men listan saknar behålls tills nästa kontroll, annars blinkar raden vid varje läsning.
+        // What the check found but the list lacks is kept until the next check, or the row would flicker on every read.
         val before = continuing.filter { old -> s.going?.none { it.id == old.id } == true && byId[old.id]?.let { r ->
             if (isTvKind(r)) !r.watched else if (r.type == COLLECTION) members[r.id].orEmpty().any { isGoing(it) } else r.type == MOVIE && !r.watched && !r.listed && r.position <= 0
         } == true }
@@ -327,11 +327,11 @@ class Library(private val prefs: SharedPreferences) {
     class Check internal constructor(internal val at: Long, internal val states: Map<Int, Any>, internal val members: Map<Int, List<Item>>, internal val shows: Shows)
 
     /**
-     * Kontrollerar det som spelarens lista inte går att lita på:
-     *  - filmer utan status kan vara sedda ändå. Detaljerna har rätt svar.
-     *  - en samling kan kallas sedd fast en film i den är osedd, och tvärtom.
-     *  - en säsong kan kallas sedd fast bara något avsnitt är sett.
-     * Det som inte gick att läsa lämnas som det är.
+     * Checks what the player's list can't be trusted with:
+     *  - movies without a status may still be watched. The details have the right answer.
+     *  - a collection may be called watched although a movie in it is unwatched, and the other way round.
+     *  - a season may be called watched although only some episode is.
+     * Whatever could not be read is left as it is.
      */
     fun check(): Check {
         val at = now()
@@ -352,7 +352,7 @@ class Library(private val prefs: SharedPreferences) {
         return Check(at, states, films, shows)
     }
 
-    /** Tar kontrollen i bruk. Sant om något som syns ändrades. */
+    /** Puts the check into use. True if something visible changed. */
     fun publish(c: Check): Boolean {
         val before = fingerprint()
         val going = LinkedHashMap<Int, Item>()
@@ -377,7 +377,7 @@ class Library(private val prefs: SharedPreferences) {
             val item = byId[id] ?: continue
             if (item.position > 0) going[id] = item else going.remove(id)
         }
-        // Påbörjade avsnitt: spelarens lista över påbörjat saknar ofta serierna.
+        // Started episodes: the player's list of titles in progress often lacks the series.
         for (item in items.filter { isTvKind(it) }) {
             if (item.watched) { going.remove(item.id); continue }
             if (item.id !in c.shows.going) continue
@@ -404,8 +404,8 @@ class Library(private val prefs: SharedPreferences) {
             .sortedWith(compareByDescending<Item> { last[it.id] ?: 0L }.thenBy { it.name })
     }
 
-    /* ---------- Startsidans förslag ----------
-       Båda sparas, så att startsidan kan visas direkt innan biblioteket har kontrollerats. */
+    /* ---------- The start page's suggestions ----------
+       Both are saved, so the start page can show them at once, before the library has been checked. */
 
     class NextEpisode(
         val showId: Int, val show: String, val seasonId: Int, val id: Int, val seasonNo: Int, val episodeNo: Int,
@@ -419,20 +419,20 @@ class Library(private val prefs: SharedPreferences) {
         }
     }
 
-    /** Nästa osedda avsnitt i serien man såg senast. */
+    /** The next unwatched episode of the series watched last. */
     var nextEpisode: NextEpisode? = try { NextEpisode.of(JSONObject(prefs.getString("next", "") ?: "")) } catch (e: Exception) { null }
         private set
 
-    /** Vad avsnitten säger. [going]: det påbörjade avsnittet per serie, null om inget är påbörjat. [complete]: alla serier gick att läsa. */
+    /** What the episodes say. [going]: the started episode per series, null if none is started. [complete]: every series could be read. */
     internal class Shows(val next: NextEpisode?, val going: Map<Int, NextEpisode?>, val last: Map<Int, Long>, val complete: Boolean)
 
-    /** Nästa avsnitt i serien man såg senast. Följer man ingen serie: den senast tillagda osedda. */
+    /** The next episode of the series watched last. If you aren't following any: the most recently added unwatched one. */
     private fun scan(shows: List<Item>): Shows {
         class Row(val season: Int, val e: JSONObject) {
             val inner = e.obj("aggregation")
             val watched = State.watched(e)
             val going = !watched && State.resumable(State.position(e), e.optLong("duration"))
-            /** Specialavsnitt (säsong 0) sist. */
+            /** Specials (season 0) last. */
             val order = inner.optInt("seasonNumber").let { if (it == 0) 9999 else it } * 10_000 + inner.optInt("episodeNumber")
         }
         class Found(val item: Item, val next: NextEpisode?, val going: Boolean, val started: Boolean, val last: Long)
@@ -452,13 +452,13 @@ class Library(private val prefs: SharedPreferences) {
         return Shows(first?.next, ok.associate { f -> f.item.id to f.next.takeIf { f.going } }, ok.associate { it.item.id to it.last }, ok.size == shows.size)
     }
 
-    /** Spelar avsnittet. Säsongen läses på nytt, så att rätt fil och position används. */
+    /** Plays the episode. The season is read again, so that the right file and position are used. */
     fun playEpisode(e: NextEpisode) {
         val file = fileOf(node(e.id, e.seasonId))
         if (file != null) playRow(file) else playItem(e.id)
     }
 
-    /** En vald film. Namnet sparas med, eftersom spelaren kan ge ett ID till en annan film. */
+    /** A chosen movie. The name is saved too, because the player can give an ID to another movie. */
     class Pick(val id: Int, val name: String, val year: Int) {
         fun item() = Item.of(JSONObject().put("id", id).put("type", MOVIE).put("name", name).put("year", year))
         fun json() = JSONObject().put("id", id).put("name", name).put("year", year)
@@ -470,18 +470,18 @@ class Library(private val prefs: SharedPreferences) {
 
     private fun today() = java.time.LocalDate.now().toString()
 
-    /** Dagens film. Morgondagens väljs i förväg, så att den finns direkt nästa gång appen startas. */
+    /** The movie of the day. Tomorrow's is chosen in advance, so it is there at once the next time the app starts. */
     fun tonight(): Pick? = picked(if (prefs.getString("tonight.day", "") == today()) "tonight" else "tomorrow")
         ?.takeIf { p -> find(p.id)?.let { it.name == p.name && !it.watched } ?: members.isEmpty() }
 
-    /** Bestämmer dagens och morgondagens film. Körs när biblioteket är kontrollerat, så att sedda filmer aldrig väljs. */
+    /** Decides today's and tomorrow's movie. Runs once the library has been checked, so watched movies are never chosen. */
     private fun planTonight() {
         val pool = allMovies().filter { !it.watched }.associateBy { it.id }
         val fresh = pool.values.filter { !it.inProgress }.map { it.id }
         val shown = LinkedHashSet((prefs.getString("tonight.shown", "") ?: "").split(',').mapNotNull { it.toIntOrNull() })
         fun choose(skip: Int): Pick? {
             val left = fresh.filter { it != skip }
-            // Alla har visats: börja om.
+            // All have been shown: start over.
             if (left.isNotEmpty() && left.all { it in shown }) shown.clear()
             return Fresh.pick(left, shown, System.nanoTime())?.let { pool[it] }?.let { Pick(it.id, it.name, it.year) }
         }
@@ -492,10 +492,10 @@ class Library(private val prefs: SharedPreferences) {
             .putString("tomorrow", next?.json()?.toString() ?: "").putString("tonight.shown", shown.joinToString(",")).apply()
     }
 
-    /** Filmerna i en samling, med sett-status, position och år. */
+    /** The movies in a collection, with watched status, position and year. */
     fun filmsOf(id: Int): List<Item> = State.members(Api.get("ZidooPoster/v2/getCollection?id=$id")).map { Item.of(it) }
 
-    /** Kör [work] för varje rad, fyra i taget. null där det misslyckades. */
+    /** Runs [work] for each row, four at a time. null where it failed. */
     private fun <T, R> parallel(list: List<T>, work: (T) -> R): List<R?> {
         if (list.isEmpty()) return emptyList()
         val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
@@ -509,9 +509,9 @@ class Library(private val prefs: SharedPreferences) {
 
     private fun now() = android.os.SystemClock.elapsedRealtime()
 
-    /* ---------- Sådant spelaren inte minns åt oss ----------
-       Kontrollerad sett-status sparas, så att fel film inte blinkar förbi vid nästa start. Nyckeln har med namnet:
-       spelaren kan ge ett gammalt ID till en annan titel när biblioteket byggs om. */
+    /* ---------- Things the player doesn't remember for us ----------
+       Checked watched status is saved, so the wrong movie doesn't flash by at the next start. The key includes the name:
+       the player can give an old ID to another title when the library is rebuilt. */
     private fun key(it: Item) = "${it.id}|${it.name}"
     private fun <T> stored(name: String, value: (JSONObject, String) -> T): HashMap<String, T> = HashMap<String, T>().apply {
         try {
@@ -521,7 +521,7 @@ class Library(private val prefs: SharedPreferences) {
     }
     private val seen = stored("seen") { o, k -> o.optBoolean(k) }
     private var names: Map<Int, String> = stored("names") { o, k -> o.text(k) }.mapKeys { it.key.toIntOrNull() ?: 0 }
-    /** Titlar som tagits bort ur Continue watching fast spelaren behöll positionen. Gäller tills positionen ändras. */
+    /** Titles removed from Continue watching although the player kept the position. Holds until the position changes. */
     private val hidden = HashMap(stored("hidden") { o, k -> o.optLong(k) }.mapKeys { it.key.toIntOrNull() ?: 0 })
 
     private fun remember(it: Item) {
@@ -536,8 +536,8 @@ class Library(private val prefs: SharedPreferences) {
 
     private fun isGoing(it: Item) = it.inProgress && hidden[it.id] != it.position
 
-    /* ---------- Markeringar ----------
-       En markering som bekräftats efter att en läsning började är nyare än läsningen och läggs på igen. */
+    /* ---------- Marks ----------
+       A mark confirmed after a read began is newer than the read and is applied again. */
     private class Mark(val watched: Boolean?, val going: Boolean, val at: Long)
     private val marks = HashMap<Int, Mark>()
 
@@ -568,12 +568,12 @@ class Library(private val prefs: SharedPreferences) {
         remember(item)
     }
 
-    /** En film har markerats eller nollställts, och spelaren har bekräftat det. Huvudtråden. */
+    /** A movie has been marked or reset, and the player has confirmed it. Main thread. */
     fun marked(id: Int, watched: Boolean) = store(id, Mark(watched, false, now()))
 
     /**
-     * Avsnitt i en serie har ändrats. [watched] är hela serien, null om alla säsonger inte gick att läsa.
-     * [going]: något avsnitt är fortfarande påbörjat. Huvudtråden.
+     * Episodes of a series have changed. [watched] is the whole series, null if not every season could be read.
+     * [going]: some episode is still in progress. Main thread.
      */
     fun markedTv(id: Int, watched: Boolean?, going: Boolean) = store(id, Mark(watched, going, now()))
 
@@ -583,20 +583,20 @@ class Library(private val prefs: SharedPreferences) {
         saveSeen()
     }
 
-    /** Spelaren ville inte släppa positionen: göm titeln i Continue watching tills den spelas igen. Huvudtråden. */
+    /** The player would not let go of the position: hide the title in Continue watching until it is played again. Main thread. */
     fun hide(positions: Map<Int, Long>) {
         hidden.putAll(positions)
         prefs.edit().putString("hidden", JSONObject().apply { hidden.forEach { (k, v) -> put(k.toString(), v) } }.toString()).apply()
         order(continuing)
     }
 
-    /** Sant om varje avsnitt i serien (alla säsonger) eller säsongen är sett. */
+    /** True if every episode of the series (all seasons) or the season is watched. */
     private fun allEpisodesWatched(it: Item): Boolean {
         val eps = seasonsOf(it).flatMap { s -> episodes(detail(s)) }
         return if (eps.isEmpty()) it.watched else eps.all { e -> State.watched(e) }
     }
 
-    /** Säsongernas ID:n. En serie med en säsong ligger som sin säsong i listan. */
+    /** The IDs of the seasons. A series with a single season is listed as that season. */
     fun seasonsOf(it: Item): List<Int> = if (it.type == SEASON) listOf(it.id) else seasonsOf(it.id)
     fun seasonsOf(show: Int): List<Int> = children(show).filter { r -> r.optInt("type") == SEASON }.map { r -> r.optInt("id") }
     fun episodes(season: JSONObject): List<JSONObject> =
@@ -613,13 +613,13 @@ class Library(private val prefs: SharedPreferences) {
     }
     fun visible(it: Item) = !it.watched || showWatched(kindOf(it))
 
-    /** Senast tillagda först. */
+    /** Most recently added first. */
     fun sorted(list: List<Item>): List<Item> = list.sortedWith(compareBy<Item> { rank[it.id] ?: Int.MAX_VALUE }.thenBy { it.name })
 
-    /** Raden på hemskärmen. */
+    /** The row on the start page. */
     fun recent(n: Int): List<Item> = sorted(items.filter { (isMovieKind(it) || isTvKind(it)) && visible(it) }).take(n)
 
-    /** När något i titeln spelades senast enligt spelaren (ms), 0 om okänt. Samlingar och serier: det senaste i dem. */
+    /** When something in the title was last played according to the player (ms), 0 if unknown. Collections and series: the latest in them. */
     private fun lastWatched(it: Item): Long = try {
         val parts = when (it.type) {
             COLLECTION -> filmsOf(it.id).filter { f -> f.position > 0 }.map { f -> f.id }
@@ -629,7 +629,7 @@ class Library(private val prefs: SharedPreferences) {
         parts.maxOfOrNull { id -> try { newest(detail(id)) } catch (e: Api.Failure) { 0L } } ?: 0L
     } catch (e: Api.Failure) { 0L }
 
-    /** Största "lastWatchTime" någonstans i svaret: filmens filer eller säsongens avsnitt. */
+    /** The largest "lastWatchTime" anywhere in the answer: the movie's files or the season's episodes. */
     private fun newest(o: Any?): Long = when (o) {
         is JSONObject -> o.keys().asSequence().maxOfOrNull { k -> if (k == "lastWatchTime") o.optLong(k) else newest(o.opt(k)) } ?: 0L
         is JSONArray -> (0 until o.length()).maxOfOrNull { i -> newest(o.opt(i)) } ?: 0L
@@ -644,7 +644,7 @@ class Library(private val prefs: SharedPreferences) {
     fun summary(it: Item): Summary {
         summaries[it.id]?.let { s -> return s }
         val s = if (it.type == COLLECTION) {
-            // getDetail svarar inte för samlingar.
+            // getDetail doesn't answer for collections.
             Summary(Api.get("Poster/v2/getAggregation?id=${it.id}&appends=aggregation").obj("aggregation").text("overview"))
         } else if (it.type == MOVIE) {
             val d = detail(it.id)
@@ -669,7 +669,7 @@ class Library(private val prefs: SharedPreferences) {
         return s
     }
 
-    /** Beskrivningen med färska IMDb- och RT-betyg. Går ut på nätet, så den körs för sig. null om inget nytt fanns. */
+    /** The description with fresh IMDb and RT ratings. Goes out on the web, so it runs separately. null if there was nothing new. */
     fun rated(it: Item): Summary? {
         val s = summaries[it.id] ?: return null
         if (s.ratings.imdbOnline || s.ratings.tomatoesOnline) return null
@@ -679,10 +679,10 @@ class Library(private val prefs: SharedPreferences) {
         return s.with(net.improve(imdb, s.ratings), imdb).also { x -> summaries[it.id] = x }
     }
 
-    /* ---------- Skrivningar till spelaren ----------
-       Spelaren kan svara "success" utan att något ändrats, så varje skrivning läses tillbaka. */
+    /* ---------- Writes to the player ----------
+       The player can answer "success" without anything having changed, so every write is read back. */
 
-    /** Filmen, eller avsnittet i [season], läst på nytt. */
+    /** The movie, or the episode in [season], read again. */
     private fun node(id: Int, season: Int?): JSONObject {
         details.remove(season ?: id)
         val d = detail(season ?: id)
@@ -690,10 +690,10 @@ class Library(private val prefs: SharedPreferences) {
     }
 
     private fun markSeen(id: Int) { Api.get("Poster/v2/markAsWatched?aggregationId=$id&watched=1") }
-    /** Så gör spelarens egen webbsida. watched=0 kan stänga Home Theater på vissa spelare. */
+    /** This is how the player's own web page does it. watched=0 can close Home Theater on some players. */
     private fun clearHistory(id: Int) { Api.get("ZidooPoster/remove/history?id=$id") }
 
-    /** Läser tills [done] stämmer, högst fyra sekunder. Falskt om det aldrig gjorde det. */
+    /** Reads until [done] holds, for at most four seconds. False if it never did. */
     private fun settled(id: Int, season: Int?, done: (JSONObject) -> Boolean): Boolean {
         repeat(10) {
             Thread.sleep(400)
@@ -702,24 +702,24 @@ class Library(private val prefs: SharedPreferences) {
         return false
     }
 
-    /** Skriver till varje ID i tur och ordning. Ett fel stoppar inte: läsningen efteråt avgör. */
+    /** Writes to each ID in turn. An error doesn't stop it: the read afterwards decides. */
     private fun each(ids: List<Int>, write: (Int) -> Unit) = ids.forEachIndexed { i, x ->
         if (i > 0) Thread.sleep(400)
         try { write(x) } catch (e: Api.Failure) { }
     }
 
-    /** Markerar en film, eller ett avsnitt i [season]. Sant när spelaren bekräftat. */
+    /** Marks a movie, or an episode in [season]. True once the player has confirmed it. */
     fun setWatched(id: Int, season: Int?, watched: Boolean): Boolean {
         val files = State.fileIds(node(id, season))
         val done = { n: JSONObject -> State.watched(n) == watched }
-        // Först som dokumenterat: filernas ID för sedd, titelns för osedd. Annars det andra.
+        // First as documented: the files' IDs for watched, the title's for unwatched. Otherwise the other one.
         each(if (watched) files else listOf(id)) { if (watched) markSeen(it) else clearHistory(it) }
         if (settled(id, season, done)) return true
         each(if (watched) listOf(id) else files) { if (watched) markSeen(it) else clearHistory(it) }
         return settled(id, season, done)
     }
 
-    /** Glömmer var man var i en påbörjad film, eller ett avsnitt i [season]. Sant när spelaren bekräftat. */
+    /** Forgets where you were in a started movie, or an episode in [season]. True once the player has confirmed it. */
     fun reset(id: Int, season: Int?): Boolean {
         val files = State.fileIds(node(id, season))
         val done = { n: JSONObject -> State.position(n) <= 0 && !State.watched(n) }
@@ -729,10 +729,10 @@ class Library(private val prefs: SharedPreferences) {
         return settled(id, season, done)
     }
 
-    /* ---------- Uppspelning ----------
-       Home Theater 5 saknar fungerande PlayVideo. I stället öppnas filen via sin fulla sökväg.
-       Biblioteket ger sökvägen relativt en källa (deviceId), till exempel /new/Film/film.mkv.
-       Källans rot (till exempel /mnt/nfs/192.168.1.200#movies) letas upp en gång och sparas. */
+    /* ---------- Playback ----------
+       Home Theater 5 has no working PlayVideo. Instead the file is opened by its full path.
+       The library gives the path relative to a source (deviceId), for example /new/Movie/movie.mkv.
+       The root of the source (for example /mnt/nfs/<server>#movies) is looked up once and saved. */
     private fun listDir(path: String) = Api.get("ZidooFileControl/getFileList?path=${Uri.encode(path)}&type=0")
 
     private fun candidateRoots(): List<String> {
@@ -744,13 +744,13 @@ class Library(private val prefs: SharedPreferences) {
             when {
                 p.isEmpty() -> emptyList()
                 dev.optInt("type") == 1004 || Regex("/mnt/(nfs|smb|samba)", RegexOption.IGNORE_CASE).containsMatchIn(p) -> try {
-                    // Nätverkskällor: varje utdelning under /mnt/nfs/ är en egen rot.
+                    // Network sources: every share below /mnt/nfs/ is a root of its own.
                     listDir("$p/").optJSONArray("filelist").objects().map { java.net.URLDecoder.decode(it.text("path"), "UTF-8").trimEnd('/') }
                 } catch (e: Api.Failure) { complete = false; emptyList<String>() }
                 else -> listOf(p)
             }
         }
-        // Var servern avstängd frågar vi igen nästa gång.
+        // If the server was off, we ask again next time.
         if (complete && found.isNotEmpty()) roots = found
         return found
     }
@@ -771,10 +771,10 @@ class Library(private val prefs: SharedPreferences) {
         return root + uri
     }
 
-    /** Filerna som går att spela, i samma ordning varje gång (spelarens ordning varierar). */
+    /** The playable files, in the same order every time (the player's order varies). */
     fun filesOf(node: JSONObject): List<JSONObject> = State.files(node).filter { !it.isNull("aggregationId") }.sortedBy { it.text("name") }
 
-    /** Den påbörjade filen, annars den första. */
+    /** The started file, otherwise the first. */
     fun fileOf(node: JSONObject): JSONObject? = filesOf(node).let { l ->
         l.firstOrNull { State.resumable(it.optLong("position"), it.optLong("duration")) } ?: l.firstOrNull()
     }

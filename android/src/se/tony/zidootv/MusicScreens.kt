@@ -18,7 +18,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** Skärmar som vill veta när musiken byter låt, pausar eller stannar. */
+/** Screens that want to know when the music changes track, pauses or stops. */
 interface MusicListener {
     fun musicChanged()
 }
@@ -28,7 +28,7 @@ private fun clockOf(ms: Long): String {
     return String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60)
 }
 
-/** Fyrkantigt albumomslag från musikappen. Utan bild: en not på mörk botten. */
+/** Square album cover from the music app. Without a picture: a note on a dark background. */
 private fun Screen.coverView(album: Album, size: Float, now: Boolean = true): FrameLayout {
     val box = FrameLayout(a).apply { setBackgroundColor(Ui.PANEL) }
     ui.rounded(box, .4f)
@@ -37,10 +37,10 @@ private fun Screen.coverView(album: Album, size: Float, now: Boolean = true): Fr
     return box
 }
 
-/* ----- Musik: alla album ----- */
+/* ----- Music: all albums ----- */
 class MusicHome(a: MainActivity) : Screen(a), MusicListener {
     private var scanning = false
-    /** Senaste läsningen misslyckades. Då väntar vi på Reload i stället för att försöka om och om igen. */
+    /** The latest read failed. Then we wait for Reload instead of trying over and over again. */
     private var failed = false
     private var hadMusic = false
     override val usesLibrary = false
@@ -108,7 +108,7 @@ class MusicHome(a: MainActivity) : Screen(a), MusicListener {
             return
         }
 
-        // Albumen i rader om sex.
+        // The albums in rows of six.
         val grid = LinearLayout(a).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ui.px(4.5f), ui.px(1f), ui.px(4.5f), ui.px(4f))
@@ -141,7 +141,7 @@ class MusicHome(a: MainActivity) : Screen(a), MusicListener {
             addView(grid)
         }
         root.addView(scroll, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply { topMargin = ui.px(6.8f) })
-        // Bara omslagen nära skärmen finns i minnet. Uppifrån sist, så att de översta hämtas först.
+        // Only the covers near the screen are kept in memory. From the top last, so the topmost are fetched first.
         val shown = HashMap<FrameLayout, View>()
         fun fillCovers() {
             val from = scroll.scrollY - scroll.height
@@ -193,7 +193,7 @@ class MusicHome(a: MainActivity) : Screen(a), MusicListener {
     }
 }
 
-/* ----- Ett album ----- */
+/* ----- An album ----- */
 class AlbumScreen(a: MainActivity, private val album: Album) : Screen(a), MusicListener {
     override val usesLibrary = false
 
@@ -296,7 +296,7 @@ class AlbumScreen(a: MainActivity, private val album: Album) : Screen(a), MusicL
     }
 }
 
-/* ----- Spelas nu ----- */
+/* ----- Now playing ----- */
 class NowPlaying(a: MainActivity) : Screen(a), MusicListener {
     override val usesLibrary = false
     private var mood: MoodView? = null
@@ -322,7 +322,7 @@ class NowPlaying(a: MainActivity) : Screen(a), MusicListener {
         mood = mv
         root.addView(mv, ui.fill())
 
-        // Texten till höger om omslaget (som ritas av MoodView).
+        // The text to the right of the cover (which is drawn by MoodView).
         kicker = ui.label("", .95f, Ui.GOLD, bold = true).apply { letterSpacing = .28f }
         title = ui.label("", 3.4f, light = true, lines = 2).apply { setPadding(0, ui.px(.8f), 0, 0) }
         sub = ui.label("", 1.35f, Ui.BODY, lines = 2).apply { setPadding(0, ui.px(.8f), 0, 0) }
@@ -408,9 +408,9 @@ class NowPlaying(a: MainActivity) : Screen(a), MusicListener {
 }
 
 /**
- * Bilden till musiken, medvetet lugn. Foton på artisten (från Wikimedia Commons) fyller skärmen och byts med en
- * långsam övertoning, med en knappt märkbar zoom. Längs nederkanten ett mjukt frekvensband i fotots färg som
- * stiger och sjunker med musiken (basen till vänster). Allt glider: snabbt upp, långsamt ner.
+ * The picture for the music, deliberately calm. Photos of the artist (from Wikimedia Commons) fill the screen and change with a
+ * slow cross-fade and a barely noticeable zoom. Along the bottom edge, a soft frequency band in the colour of the photo
+ * rises and falls with the music (bass on the left). Everything glides: up quickly, down slowly.
  */
 class MoodView(private val act: MainActivity, private val player: MusicPlayer, private val ui: Ui) : View(act) {
     var onCredit: (String) -> Unit = {}
@@ -465,12 +465,12 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
             photos = emptyList()
             next = 0
             onCredit("")
-            // Utan bilder på artisten: sköna foton av konserter, instrument och natur.
+            // No pictures of the artist: beautiful photos of concerts, instruments and nature.
             act.net({ (if (who.isNullOrBlank()) emptyList() else act.artists.photos(who)).ifEmpty { act.artists.mood() } }) { list ->
                 if (artist == who) {
                     photos = list
                     next = 0
-                    // Bilden som visas nu hör till förra artisten: byt direkt.
+                    // The picture shown now belongs to the previous artist: change at once.
                     curAt = 0
                     invalidate()
                 }
@@ -479,7 +479,7 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
         invalidate()
     }
 
-    /** Nästa foto, när det är dags. Det hämtas först och tonas in när det finns. */
+    /** The next photo, when it is time. It is fetched first and fades in once it is there. */
     private fun advance(now: Long) {
         if (loadingPhoto || photos.isEmpty()) return
         if (cur != null && now - curAt < SLIDE) return
@@ -505,7 +505,7 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
         vivid(android.graphics.Bitmap.createScaledBitmap(soft, 10, 10, true))
     } catch (e: Exception) { Ui.GOLD }
 
-    /** Den mest mättade av bildens färger, ljusad så att den syns mot mörkret. */
+    /** The most saturated of the picture's colours, lightened to stand out against the dark. */
     private fun vivid(b: android.graphics.Bitmap): Int {
         val hsv = FloatArray(3)
         var best = Ui.GOLD
@@ -544,7 +544,7 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
         bottomShade.shader = android.graphics.LinearGradient(0f, fh, 0f, fh * .4f, 0xF207090D.toInt(), 0x0007090D, android.graphics.Shader.TileMode.CLAMP)
     }
 
-    /** Fotot fyller skärmen. Beskärs med tyngd uppåt, där ansiktena brukar vara, och zoomar sakta. */
+    /** The photo fills the screen. Cropped towards the top, where faces tend to be, and zooms slowly. */
     private fun drawPhoto(c: Canvas, bmp: android.graphics.Bitmap, since: Long, alpha: Int, right: Boolean) {
         val w = width.toFloat()
         val h = height.toFloat()
@@ -578,7 +578,7 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
         cur?.let { drawPhoto(c, it, since, (255 * mix).toInt(), flip) }
         if (mix >= 1f) old = null
         if (cur == null) {
-            // Inga foton: ett mjukt sken i mitten som följer ljudstyrkan.
+            // No photos: a soft glow in the middle that follows the loudness.
             glow.shader = android.graphics.RadialGradient(w / 2, h * .45f, h * (.55f + .1f * level),
                 intArrayOf(withAlpha(tint, (25 + 45 * level).toInt()), withAlpha(tint, 0)), null, android.graphics.Shader.TileMode.CLAMP)
             c.drawRect(0f, 0f, w, h, glow)
@@ -588,19 +588,19 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
         c.drawRect(0f, 0f, w, h, leftShade)
         c.drawRect(0f, 0f, w, h, bottomShade)
 
-        // Frekvensbandet längs nederkanten: ett långsamt lager bakom och ett snabbare framför.
+        // The frequency band along the bottom edge: a slow layer behind and a faster one in front.
         val height = h * .26f
         drawBand(c, slow, w, h, height * 1.1f, backPaint, null, 60)
         drawBand(c, bands, w, h, height, fillPaint, linePaint, 130)
 
-        // Ritas om 30 gånger i sekunden medan musiken går, och under övertoningar.
+        // Redrawn 30 times a second while the music plays, and during cross-fades.
         if (isAttachedToWindow && (player.playing || level > .01f || mix < 1f)) postInvalidateDelayed(33)
         else if (isAttachedToWindow) postInvalidateDelayed(1000)
     }
 
     private fun withAlpha(color: Int, alpha: Int) = (color and 0xFFFFFF) or (alpha.coerceIn(0, 255) shl 24)
 
-    /** Mjuk kurva genom banden, fylld nedåt med en toning. */
+    /** A smooth curve through the bands, filled downwards with a gradient. */
     private fun drawBand(c: Canvas, v: FloatArray, w: Float, base: Float, height: Float, fill: android.graphics.Paint, line: android.graphics.Paint?, alpha: Int) {
         path.reset()
         val step = w / (BANDS - 1)
@@ -615,7 +615,7 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
         }
         path.lineTo(w, base)
         path.close()
-        // Toningen görs om bara när färgen eller storleken ändras, inte i varje bildruta.
+        // The gradient is only rebuilt when the colour or size changes, not on every frame.
         val look = listOf(tint, base, height)
         if (looks[fill] != look) {
             looks[fill] = look
@@ -626,7 +626,7 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
         if (line != null) {
             line.color = withAlpha(tint, 200)
             line.strokeWidth = ui.rem * .12f
-            // Bara överkanten: samma kurva utan botten.
+            // Only the upper edge: the same curve without the bottom.
             path.reset()
             path.moveTo(0f, y(0))
             for (i in 0 until BANDS - 1) {
@@ -639,7 +639,7 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
         }
     }
 
-    /** Frekvenserna just nu. Banden ligger logaritmiskt från 40 Hz till 16 kHz, som örat hör. */
+    /** The frequencies right now. The bands are spaced logarithmically from 40 Hz to 16 kHz, the way the ear hears. */
     private fun analyse() {
         val wv = wave
         val got = player.playing && wv != null && wv.read(player.position * 1000 - 20_000, n, l, r)
@@ -665,7 +665,7 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
         }
         fft(re, im)
         val rms = Math.sqrt((sum / n).toDouble()).toFloat()
-        // Förstärkningen följer musiken långsamt, så att tysta och starka skivor rör sig lika mycket.
+        // The gain follows the music slowly, so quiet and loud records move equally much.
         loud = if (rms > loud) loud + (rms - loud) * .05f else loud + (rms - loud) * .005f
         val lvl = (rms / loud.coerceAtLeast(1e-3f) * .6f).coerceIn(0f, 1f)
         level += (lvl - level) * (if (lvl > level) .25f else .05f)
@@ -674,7 +674,7 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
             val from = edges[b]
             val to = maxOf(edges[b + 1], from + 1)
             for (k in from until to) e = maxOf(e, re[k] * re[k] + im[k] * im[k])
-            // Decibel mot fullt utslag (en ton med amplitud 1 ger 0 dB), med en lutning så att diskanten inte försvinner.
+            // Decibels relative to full scale (a tone with amplitude 1 gives 0 dB), with a tilt so the treble doesn't vanish.
             val mag = Math.sqrt(e.toDouble()) / (n / 4.0)
             val db = 20f * Math.log10(mag + 1e-9).toFloat() + 12f * b / BANDS
             val ref = 20f * Math.log10(loud.coerceAtLeast(1e-4f).toDouble()).toFloat()
@@ -682,11 +682,11 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
             bands[b] += (v - bands[b]) * (if (v > bands[b]) .35f else .08f)
             slow[b] += (v - slow[b]) * .03f
         }
-        // Grannband jämnas ut, så att kurvan blir mjuk och inte taggig.
+        // Neighbouring bands are evened out, so the curve is smooth and not jagged.
         for (pass in 0 until 2) for (b in 1 until BANDS - 1) bands[b] = (bands[b - 1] + 2 * bands[b] + bands[b + 1]) / 4f
     }
 
-    /** Vanlig FFT (radix 2, på plats). */
+    /** Ordinary FFT (radix 2, in place). */
     private fun fft(x: FloatArray, y: FloatArray) {
         val size = x.size
         var j = 0
@@ -733,7 +733,7 @@ class MoodView(private val act: MainActivity, private val player: MusicPlayer, p
     companion object {
         const val FFT = 2048
         const val BANDS = 36
-        /** Hur länge ett foto visas, och övertoningen till nästa. */
+        /** How long a photo is shown, and the cross-fade to the next. */
         const val SLIDE = 14_000L
         const val FADE = 2_500L
     }

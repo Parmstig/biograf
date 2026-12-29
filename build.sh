@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bygger dist/ZidooTV.apk i Docker. Första gången tar det några minuter (Android-verktygen laddas ner).
+# Builds dist/ZidooTV.apk in Docker. The first time takes a few minutes (the Android tools are downloaded).
 set -euo pipefail
 cd "$(dirname "$0")"
 docker build -q -t zidoo-tv-builder docker/ > /dev/null

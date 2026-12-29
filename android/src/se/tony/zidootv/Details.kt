@@ -15,11 +15,11 @@ import android.widget.ScrollView
 import org.json.JSONObject
 
 /**
- * Sidan som rullar på detaljsidorna. Den del som har fokus läggs mitt på skärmen, och överst visas alltid hela
- * toppen. Android rullar annars bara så lite som möjligt, och då göms titel och rubriker.
+ * The scrolling page of the detail screens. The part with focus is placed mid-screen, and at the top the whole
+ * header is always shown. Android otherwise scrolls as little as possible, which hides the title and the headings.
  */
 class PageScroll(ctx: Context) : ScrollView(ctx) {
-    /** Sidan har lämnat toppen, eller är tillbaka där. */
+    /** The page has left the top, or is back there. */
     var onLowered: (Boolean) -> Unit = {}
     private var lowered = false
     private var waiting: View? = null
@@ -31,7 +31,7 @@ class PageScroll(ctx: Context) : ScrollView(ctx) {
         clipChildren = false
     }
 
-    // Upp och ner flyttar fokus som vanligt, i stället för att rulla en bit i taget.
+    // Up and down move the focus as usual, instead of scrolling a bit at a time.
     override fun executeKeyEvent(event: KeyEvent) = false
     override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect?) = 0
 
@@ -50,7 +50,7 @@ class PageScroll(ctx: Context) : ScrollView(ctx) {
         val page = getChildAt(0) as? ViewGroup ?: return
         var part = v
         while (part.parent !== page) part = part.parent as? View ?: return
-        // Det som redan ryms på första skärmen får inte sidan att hoppa.
+        // What already fits on the first screen must not make the page jump.
         val to = if (page.indexOfChild(part) == 0 || part.bottom <= height) 0
         else (part.top + part.height / 2 - height / 2).coerceIn(0, maxOf(0, page.height - height))
         if (placed) smoothScrollTo(0, to) else scrollTo(0, to)
@@ -64,11 +64,11 @@ class PageScroll(ctx: Context) : ScrollView(ctx) {
     }
 }
 
-/** Gemensamt för film- och seriesidan: bakgrundsbild över hela skärmen, fakta och knappar, och rader under. */
+/** Shared by the movie and series pages: a full-screen backdrop, facts and buttons, and rows below. */
 abstract class DetailScreen(a: MainActivity, protected val id: Int) : Screen(a) {
     protected var busy = false
 
-    /** Sidans delar uppifrån. Den första är toppen med titel och knappar. */
+    /** The parts of the page from the top. The first is the header with title and buttons. */
     protected class Page(val root: FrameLayout, val backdrop: BackdropView, val column: LinearLayout)
 
     protected fun page(): Page {
@@ -83,13 +83,13 @@ abstract class DetailScreen(a: MainActivity, protected val id: Int) : Screen(a) 
         }
         root.addView(PageScroll(a).apply {
             addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            // Raderna läses lättare när bilden dämpas.
+            // The rows are easier to read when the picture is dimmed.
             onLowered = { down -> bd.animate().alpha(if (down) .35f else 1f).setDuration(260).start() }
         }, ui.fill())
         return Page(root, bd, column)
     }
 
-    /** Toppens texter och betyg. Betygen fylls på när de hämtats från nätet. */
+    /** The header's texts and ratings. The ratings are filled in once they have been fetched from the web. */
     protected inner class Hero(kicker: String, title: String, facts: List<String>, badges: List<String>, overview: String, credit: String, private val vote: Double) {
         private val ratingRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
         private val text = ui.label(overview, 1.25f, Ui.BODY, lines = 4).apply { setLineSpacing(0f, 1.3f) }
@@ -136,7 +136,7 @@ abstract class DetailScreen(a: MainActivity, protected val id: Int) : Screen(a) 
             return v
         }
 
-        /** Färska betyg från IMDb och Rotten Tomatoes, och kritikernas sammanfattning. [imdb] kan behöva slås upp på nätet. */
+        /** Fresh ratings from IMDb and Rotten Tomatoes, and the critics' consensus. [imdb] may need a lookup on the web. */
         fun fetch(base: Ratings, imdb: () -> String?) = a.net({
             val key = imdb().orEmpty()
             if (key.isEmpty()) null else a.online.improve(key, base) to a.online.consensus(key).orEmpty()
@@ -148,7 +148,7 @@ abstract class DetailScreen(a: MainActivity, protected val id: Int) : Screen(a) 
         }
     }
 
-    /** Formatbricka. 4K i guld, Dolby i vitt, övrigt med kant. */
+    /** Format badge. 4K in gold, Dolby in white, the rest outlined. */
     private fun badge(f: String): View {
         val gold = f.startsWith("4K")
         val dolby = f.startsWith("Dolby")
@@ -166,7 +166,7 @@ abstract class DetailScreen(a: MainActivity, protected val id: Int) : Screen(a) 
         }
     }
 
-    /** En rad med rubrik. */
+    /** A row with a heading. */
     protected fun row(p: Page, title: String, cards: List<View>, w: Float, h: Float) {
         if (cards.isEmpty()) return
         p.column.addView(LinearLayout(a).apply {
@@ -189,7 +189,7 @@ abstract class DetailScreen(a: MainActivity, protected val id: Int) : Screen(a) 
         val name = o.text("name")
         val face = FrameLayout(a).apply { setBackgroundColor(Ui.PANEL) }
         ui.rounded(face, 3.6f)
-        // Initialerna syns om fotot saknas.
+        // The initials show if the photo is missing.
         face.addView(ui.label(name.split(' ').filter { it.isNotEmpty() }.let { w -> listOfNotNull(w.firstOrNull(), w.drop(1).lastOrNull()) }
             .joinToString("") { it.take(1) }, 1.8f, Ui.DIM, light = true).apply { gravity = Gravity.CENTER }, ui.fill())
         val path = o.text("profilePath")
@@ -214,13 +214,13 @@ abstract class DetailScreen(a: MainActivity, protected val id: Int) : Screen(a) 
         }
     }
 
-    /** Liknande titler ur biblioteket. Hämtas efteråt och läggs sist. */
+    /** Similar titles from the library. Fetched afterwards and placed last. */
     protected fun similarRow(p: Page, genres: List<Int>, movie: Boolean) {
         if (genres.isEmpty()) return
         a.bg({ lib.similar(id, genres, movie) }, { list ->
             if (!current) return@bg
             row(p, "More like this", list.map { posterCard(it, "r") }, 10f, 15f)
-            // Stod man här innan sidan ritades om?
+            // Was the focus here before the page was redrawn?
             if (focusKey?.startsWith("r") == true) p.column.findViewWithTag<View>(focusKey)?.requestFocus()
         }, {})
     }
@@ -228,9 +228,9 @@ abstract class DetailScreen(a: MainActivity, protected val id: Int) : Screen(a) 
     protected fun genreIds(d: JSONObject) = d.optJSONArray("genres").objects().map { it.optInt("id") }.filter { it > 0 }
 }
 
-/* ----- Film ----- */
+/* ----- Movie ----- */
 class Movie(a: MainActivity, id: Int) : DetailScreen(a, id) {
-    /** Vald fil när filmen finns i flera versioner. null: den påbörjade, annars den första. */
+    /** The chosen file when the movie exists in several versions. null: the started one, otherwise the first. */
     private var version: Int? = null
 
     override fun render() {
@@ -246,7 +246,7 @@ class Movie(a: MainActivity, id: Int) : DetailScreen(a, id) {
         val file = version?.let { v -> files.getOrNull(v) } ?: lib.fileOf(agg)
         val watched = State.watched(agg)
         val duration = file?.optLong("duration")?.takeIf { x -> x > 0 } ?: agg.optLong("duration")
-        // En färdig film kan ha kvar sin position vid slutet. Den ska börja om, inte återupptas.
+        // A finished movie may still have its position at the end. It should start over, not resume.
         val pos = (if (files.size > 1) file?.optLong("position") ?: 0L else State.position(agg)).takeIf { x -> State.resumable(x, duration) } ?: 0L
         val name = inner.text("title").ifEmpty { agg.text("name").ifEmpty { it?.name ?: "" } }
 
@@ -321,7 +321,7 @@ class Movie(a: MainActivity, id: Int) : DetailScreen(a, id) {
     }
 }
 
-/* ----- Serie ----- */
+/* ----- Series ----- */
 class Episode(
     val id: Int, val name: String, val no: Int, val season: Int, val overview: String,
     val watched: Boolean, val position: Long, val duration: Long, val file: JSONObject?
@@ -332,7 +332,7 @@ class SeasonRow(val id: Int, val no: Int, val name: String, val eps: List<Episod
 class Series(a: MainActivity, id: Int) : DetailScreen(a, id) {
     private var season: Int? = null
 
-    /** [complete]: alla säsonger gick att läsa. */
+    /** [complete]: every season could be read. */
     private class Data(val tv: JSONObject, val genres: List<String>, val seasons: List<SeasonRow>, val complete: Boolean,
         val actors: List<JSONObject>, val genreIds: List<Int>)
     private var complete = true
@@ -346,7 +346,7 @@ class Series(a: MainActivity, id: Int) : DetailScreen(a, id) {
     private fun load(it: Item?): Data {
         val ids = if (it != null) lib.seasonsOf(it) else lib.seasonsOf(id)
         val rows = ids.mapNotNull { s ->
-            // En säsong som saknar detaljer hoppas över, precis som förut. Bara om tjänsten är nere väntar vi.
+            // A season without details is skipped, just as before. Only if the service is down do we wait.
             try { s to lib.detail(s) } catch (e: Api.NotReady) {
                 if (lib.alive()) null else throw e
             } catch (e: Api.Failure) { null }
@@ -386,7 +386,7 @@ class Series(a: MainActivity, id: Int) : DetailScreen(a, id) {
             if (ok) {
                 val rest = seasons.flatMap { s -> s.eps }.filter { x -> x !== e }
                 val going = rest.any { x -> !x.watched && State.resumable(x.position, x.duration) }
-                // Saknas en säsong vet vi inte om hela serien är sedd.
+                // If a season is missing we can't tell whether the whole series is watched.
                 lib.markedTv(id, if (complete) seen && rest.all { x -> x.watched } else null, going)
             }
             a.toast(if (!ok) NOT_SAVED else if (seen) "Marked as watched" else "Marked as unwatched")
@@ -479,7 +479,7 @@ class Series(a: MainActivity, id: Int) : DetailScreen(a, id) {
 
         a.setScreen(p.root)
         p.backdrop.show(Api.backdrop(id))
-        // Spelaren vet inte seriernas IMDb-id. Det slås upp utifrån TMDb eller TVDb och sparas.
+        // The player doesn't know the IMDb id of a series. It is looked up from TMDb or TVDb and saved.
         val tv = d.tv
         hero.fetch(known) { tv.text("imdbId").ifEmpty { a.online.seriesId(tv.optInt("tmdbId"), tv.optInt("tvdbId")) } }
         a.restoreFocus(this, play ?: hero.buttons.getChildAt(0))
@@ -504,7 +504,7 @@ class Series(a: MainActivity, id: Int) : DetailScreen(a, id) {
                 setPadding(0, ui.px(.45f), 0, 0)
                 setLineSpacing(0f, 1.3f)
             })
-            // Hur långt man kommit i ett påbörjat avsnitt.
+            // How far into a started episode you are.
             if (e.duration > 0 && !e.watched && State.resumable(e.position, e.duration)) addView(FrameLayout(a).apply {
                 setBackgroundColor(0x33FFFFFF)
                 addView(View(a).apply { setBackgroundColor(Ui.GOLD) }, ui.at(0f, 0f, 20f * (e.position.toFloat() / e.duration).coerceIn(0f, 1f), .3f))
@@ -520,7 +520,7 @@ class Series(a: MainActivity, id: Int) : DetailScreen(a, id) {
         row.addView(mark, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL
         ).apply { rightMargin = ui.px(1.6f) })
-        // Knappen ligger inuti raden, och då hittar Android den inte själv med vänster och höger.
+        // The button is inside the row, so Android can't find it by itself with left and right.
         row.setOnKeyListener { _, code, ev ->
             (code == KeyEvent.KEYCODE_DPAD_RIGHT && ev.action == KeyEvent.ACTION_DOWN) && mark.requestFocus()
         }

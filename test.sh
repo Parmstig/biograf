@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Kör testerna för sett-status och återupptagning i byggcontainern. Rör inte spelaren.
+# Runs the tests in the build container. Never touches the player.
 set -euo pipefail
 cd "$(dirname "$0")"
 docker build -q -t zidoo-tv-builder docker/ > /dev/null

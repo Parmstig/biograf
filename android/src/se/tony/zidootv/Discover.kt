@@ -10,14 +10,14 @@ import java.time.LocalDate
 import java.util.Locale
 
 /**
- * Nya och kommande titlar från engelska Wikipedia. Inga nycklar och inga konton.
- *  1. Wikipedias kategorier säger vilka årets filmer, nya serier och kommande filmer är.
- *  2. Hur många som läser artiklarna visar vad som är populärt eller efterlängtat.
- *  3. Artikelns faktaruta ger premiärdatum, och artikeln ger affisch och beskrivning.
- * Betyget kommer från IMDb:s fil (OnlineRatings). Hämtas högst en gång per dygn, långsamt, och sparas.
+ * New and upcoming titles from English Wikipedia. No keys and no accounts.
+ *  1. Wikipedia's categories tell which this year's films, new series and upcoming films are.
+ *  2. How many people read the articles shows what is popular or anticipated.
+ *  3. The article's infobox gives the premiere date, and the article gives the poster and description.
+ * The rating comes from IMDb's file (OnlineRatings). Fetched at most once a day, slowly, and saved.
  */
 class Discover(private val prefs: SharedPreferences) {
-    /** [id]: Wikidatas nummer, som är detsamma även om artikeln byter namn. [tall]: bilden är en stående affisch. */
+    /** [id]: Wikidata's number, which stays the same even if the article is renamed. [tall]: the picture is a portrait poster. */
     class Title(
         val id: String, val isMovie: Boolean, val title: String, val page: String, val first: String, val imdb: String,
         val image: String, val tall: Boolean, val description: String, val extract: String, val views: Long
@@ -38,7 +38,7 @@ class Discover(private val prefs: SharedPreferences) {
         }
     }
 
-    /** Nysläppta filmer och serier, mest lästa först. */
+    /** Recently released films and series, most read first. */
     @Volatile var released: List<Title> = load("released")
         private set
     @Volatile var upcoming: List<Title> = load("upcoming")
@@ -50,16 +50,16 @@ class Discover(private val prefs: SharedPreferences) {
     private fun store(edit: SharedPreferences.Editor, key: String, list: List<Title>) =
         edit.putString(key, JSONArray().apply { list.forEach { put(it.json()) } }.toString())
 
-    /** Hämtning pågår. */
+    /** A fetch is in progress. */
     @Volatile var busy = false
         private set
-    /** Varför den senaste hämtningen misslyckades. "" om den lyckades. */
+    /** Why the latest fetch failed. "" if it succeeded. */
     @Volatile var problem = ""
         private set
 
     private fun old(key: String) = System.currentTimeMillis() - prefs.getLong(key, 0L) > DAY_MS
 
-    /** Någon av listorna är äldre än ett dygn. */
+    /** One of the lists is more than a day old. */
     val stale get() = old("at.upcoming") || old("at.released")
 
     @Synchronized
@@ -71,8 +71,8 @@ class Discover(private val prefs: SharedPreferences) {
     }
 
     /**
-     * Hämtar de listor som är gamla. Blockerar i några minuter. [changed] anropas när något nytt finns att visa.
-     * Varje lista sparas så fort den är klar, så att inget går förlorat om appen stängs.
+     * Fetches the lists that are old. Blocks for a few minutes. [changed] is called when there is something new to show.
+     * Each list is saved as soon as it is done, so nothing is lost if the app is closed.
      */
     fun refresh(changed: () -> Unit) {
         if (!claim()) return
@@ -108,7 +108,7 @@ class Discover(private val prefs: SharedPreferences) {
     private fun fetchReleased(today: LocalDate) {
         val read = mostRead(today)
         if (read.isEmpty()) throw Exception("Wikipedia did not answer")
-        // I början av året är även förra årets sista filmer nya.
+        // Early in the year, the last films of the previous year are new as well.
         val years = setOf(today.minusMonths(Fresh.MONTHS).year, today.year)
         val films = years.flatMap { category("$it films") }.toSet()
         val shows = years.flatMap { y -> COUNTRIES.flatMap { category("$y $it television series debuts") } }.toSet()
@@ -125,13 +125,13 @@ class Discover(private val prefs: SharedPreferences) {
         }
     }
 
-    /** Wikipedias mest lästa artiklar den senaste veckan (de 1000 främsta varje dag), med antal läsningar. */
+    /** Wikipedia's most read articles over the past week (the top 1000 of each day), with the number of views. */
     private fun mostRead(today: LocalDate): Map<String, Long> {
         val views = HashMap<String, Long>()
         for (back in 1L..7L) {
             val d = today.minusDays(back)
             val url = TOP_URL + String.format(Locale.ROOT, "%d/%02d/%02d", d.year, d.monthValue, d.dayOfMonth)
-            // Gårdagens lista kan dröja. En dag som saknas gör inget.
+            // Yesterday's list can be late. A missing day does no harm.
             val o = try { get(url) } catch (e: Exception) { null } ?: continue
             for (x in o.optJSONArray("items").objects().firstOrNull()?.optJSONArray("articles").objects()) {
                 val page = x.text("article").replace('_', ' ')
@@ -141,7 +141,7 @@ class Discover(private val prefs: SharedPreferences) {
         return views
     }
 
-    /** Alla svar på en fråga till Wikipedia, även när de kommer i flera delar. */
+    /** All answers to a Wikipedia query, even when they come in several parts. */
     private fun ask(params: Map<String, String>, each: (JSONObject) -> Unit) {
         var more = emptyMap<String, String>()
         do {
@@ -159,7 +159,7 @@ class Discover(private val prefs: SharedPreferences) {
         }
     }
 
-    /** Antal läsningar den senaste veckan per artikel. */
+    /** Views over the past week per article. */
     private fun views(pages: List<String>): Map<String, Long> = HashMap<String, Long>().apply {
         for (part in pages.chunked(50)) ask(mapOf("prop" to "pageviews", "pvipdays" to "7", "titles" to part.joinToString("|"))) { q ->
             for (p in q.optJSONArray("pages").objects()) {
@@ -178,7 +178,7 @@ class Discover(private val prefs: SharedPreferences) {
             "piprop" to "thumbnail", "pithumbsize" to "500", "pilicense" to "any", "pilimit" to "50", "ppprop" to "wikibase_item"
         )) { q ->
             for (p in q.optJSONArray("pages").objects()) raw.getOrPut(p.text("title")) { Raw() }.apply {
-                // Svaret kan komma i delar: fyll bara på det som finns med.
+                // The answer can come in parts: only fill in what is included.
                 p.obj("pageprops").text("wikibase_item").takeIf { it.isNotEmpty() }?.let { id = it }
                 p.optJSONArray("revisions").objects().firstOrNull()?.let { r -> first = Fresh.firstDate(r.obj("slots").obj("main").text("content"))?.toString() ?: "" }
                 p.optJSONObject("thumbnail")?.let { t -> image = t.text("source"); tall = t.optInt("height") > t.optInt("width") }
@@ -193,7 +193,7 @@ class Discover(private val prefs: SharedPreferences) {
         }
     }
 
-    /** IMDb-id för Wikidatas nummer. */
+    /** IMDb ids for Wikidata's numbers. */
     private fun imdbIds(ids: List<String>): Map<String, String> {
         if (ids.isEmpty()) return emptyMap()
         val query = "SELECT ?i ?id WHERE { VALUES ?i { ${ids.joinToString(" ") { "wd:$it" }} } ?i wdt:P345 ?id }"
@@ -203,8 +203,8 @@ class Discover(private val prefs: SharedPreferences) {
     }
 
     /**
-     * En fråga i taget med paus emellan. Ber servern oss vänta gör vi det.
-     * null om svaret saknas (404). Kastar om det inte går alls.
+     * One request at a time with a pause in between. If the server asks us to wait, we do.
+     * null if the answer is missing (404). Throws if it can't be done at all.
      */
     private fun get(url: String): JSONObject? {
         var last: Exception? = null
@@ -223,7 +223,7 @@ class Discover(private val prefs: SharedPreferences) {
                     else -> throw Exception("Wikipedia ${conn.responseCode}")
                 }
             } catch (e: java.io.IOException) {
-                // Nätet hackade till: försök igen.
+                // The network hiccuped: try again.
                 last = e
             } finally {
                 conn.disconnect()
@@ -244,12 +244,12 @@ class Discover(private val prefs: SharedPreferences) {
         /** "Heartland (2026 film)" -> "Heartland". */
         private val PARENS = Regex("\\s*\\([^)]*\\)$")
 
-        /** För att känna igen titlar i biblioteket: små bokstäver, bara bokstäver och siffror. */
+        /** To recognise titles in the library: lower case, letters and digits only. */
         fun norm(s: String) = s.lowercase(Locale.ROOT).replace("&", "and").filter { it.isLetterOrDigit() }
     }
 }
 
-/** Raderna HOT RIGHT NOW och UPCOMING MOVIES, färdiga att visa. [scores]: IMDb-betyg per titel. */
+/** The rows HOT RIGHT NOW and UPCOMING MOVIES, ready to show. [scores]: IMDb rating per title. */
 class Picks(val hot: List<Discover.Title> = emptyList(), val upcoming: List<Discover.Title> = emptyList(), val scores: Map<String, Double> = emptyMap()) {
     private fun key() = (hot + upcoming).map { it.id + it.first + it.image } to scores
     fun same(o: Picks) = key() == o.key()
@@ -260,7 +260,7 @@ class Picks(val hot: List<Discover.Title> = emptyList(), val upcoming: List<Disc
         private const val VOTES = 2_000L
         private const val SCORE = 6.5
 
-        /** [library]: allt på väggen och filmerna i samlingar. Läser IMDb-filen, så den körs i bakgrunden. */
+        /** [library]: everything on the wall and the movies in collections. Reads the IMDb file, so it runs in the background. */
         fun of(d: Discover, library: List<Item>, online: OnlineRatings): Picks {
             val today = LocalDate.now()
             val films = library.filter { it.type == MOVIE }.groupBy({ Discover.norm(it.name) }, { it.year })

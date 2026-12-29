@@ -10,15 +10,15 @@ import java.net.URLEncoder
 import java.util.zip.GZIPInputStream
 
 /**
- * Färska betyg utan nycklar och konton.
+ * Fresh ratings without keys or accounts.
  *
- * IMDb: IMDb:s öppna datafil (title.ratings.tsv.gz, uppdateras varje dygn, fri för personligt bruk)
- * hämtas högst en gång i veckan och sparas uppackad (~30 MB). Den är sorterad på id, så ett betyg
- * slås upp med binärsökning direkt i filen utan att något läses in i minnet.
+ * IMDb: IMDb's open data file (title.ratings.tsv.gz, updated daily, free for personal use)
+ * is fetched at most once a week and saved unpacked (~30 MB). It is sorted by id, so a rating
+ * is found by binary search directly in the file without loading anything into memory.
  *
- * Rotten Tomatoes: Wikidata, en fråga per film. Svaret sparas i 30 dagar.
+ * Rotten Tomatoes: Wikidata, one query per film. The answer is kept for 30 days.
  *
- * Allt här blockerar och körs på bakgrundstrådar. Går något fel blir det Zidoos betyg som visas.
+ * Everything here blocks and runs on background threads. If something goes wrong, Zidoo's ratings are shown.
  */
 class OnlineRatings(private val dir: File, private val prefs: SharedPreferences) {
     private val file get() = File(dir, "imdb-ratings.tsv")
@@ -26,7 +26,7 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
 
     fun hasImdb() = file.length() > 0
 
-    /** Rotten Tomatoes-svar och recensioner äldre än 30 dagar hämtas ändå om: ta bort dem. Och en avbruten IMDb-nedladdning. */
+    /** Rotten Tomatoes answers and reviews older than 30 days are fetched again anyway: delete them. And an interrupted IMDb download. */
     fun tidy() {
         val now = System.currentTimeMillis()
         val old = prefs.all.filter { (k, v) ->
@@ -41,7 +41,7 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
         File(dir, "imdb-ratings.tmp").delete()
     }
 
-    /** Hämtar IMDb-filen om den saknas eller är äldre än en vecka. Sant om en ny fil hämtades. */
+    /** Fetches the IMDb file if it is missing or more than a week old. True if a new file was fetched. */
     fun refreshImdb(): Boolean {
         val f = file
         if (f.length() > 0 && System.currentTimeMillis() - f.lastModified() < WEEK_MS) return false
@@ -63,12 +63,12 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
         }
     }
 
-    /** IMDb-betyg och antal röster, eller null om filmen inte finns i filen (eller filen inte är hämtad än). */
+    /** IMDb rating and number of votes, or null if the film is not in the file (or the file hasn't been fetched yet). */
     fun imdb(id: String): Pair<Double, Long>? = synchronized(lock) {
         val f = file
         if (f.length() == 0L) return null
         RandomAccessFile(f, "r").use { raf ->
-            // Halvera tills fönstret är litet. Raden som börjar efter lo har alltid ett id som är mindre än det sökta.
+            // Halve until the window is small. The line starting after lo always has an id smaller than the one we want.
             var lo = 0L
             var hi = raf.length()
             while (hi - lo > WINDOW) {
@@ -78,7 +78,7 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
                 val line = raf.readLine()
                 if (line != null && line.substringBefore('\t') < id) lo = mid else hi = mid
             }
-            // Läs fönstret i ett svep och leta raden.
+            // Read the window in one go and find the line.
             raf.seek(lo)
             val buf = ByteArray(minOf(raf.length() - lo, hi - lo + 4096).toInt())
             raf.readFully(buf)
@@ -97,8 +97,8 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
     }
 
     /**
-     * IMDb-id för en serie utifrån dess id hos TMDb eller TVDb, som är det spelaren har. Wikidata känner till båda.
-     * "" om serien inte finns där (frågas om efter en månad), null om nätet inte svarar.
+     * The IMDb id of a series from its id at TMDb or TVDb, which is what the player has. Wikidata knows both.
+     * "" if the series is not there (asked again after a month), null if the network doesn't answer.
      */
     fun seriesId(tmdb: Int, tvdb: Int): String? {
         if (tmdb <= 0 && tvdb <= 0) return ""
@@ -117,7 +117,7 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
         return id
     }
 
-    /** Rotten Tomatoes (Tomatometer), till exempel "94%". "" om betyget saknas, null om Wikidata inte gick att nå. */
+    /** Rotten Tomatoes (Tomatometer), for example "94%". "" if there is no rating, null if Wikidata could not be reached. */
     fun tomatoes(id: String): String? {
         val key = "rt.$id"
         val now = System.currentTimeMillis()
@@ -127,7 +127,7 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
             if (now - at < MONTH_MS) return value
         }
         val e = try { entity(id) } catch (e: Exception) { null } ?: return null
-        // Bara procentvärden (Tomatometer) från Rotten Tomatoes, det senast daterade vinner.
+        // Only percentages (Tomatometer) from Rotten Tomatoes; the most recently dated one wins.
         val best = e.obj("claims").optJSONArray("P444").objects().mapNotNull { c ->
             val q = c.obj("qualifiers")
             val fromRt = q.optJSONArray("P447").objects().any { x -> x.obj("datavalue").obj("value").text("id") == ROTTEN_TOMATOES }
@@ -139,15 +139,15 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
         return best
     }
 
-    /** De senast hämtade Wikidata-objekten, så att betyg och recension för samma titel bara kostar en hämtning. */
+    /** The most recently fetched Wikidata items, so the rating and review of the same title only cost one fetch. */
     private val entities = object : LinkedHashMap<String, JSONObject>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, JSONObject>?) = size > 12
     }
 
     /**
-     * Wikidata-objektet (påståenden och länken till engelska Wikipedia) för ett IMDb-id, via Wikidatas vanliga API.
-     * [id] kan också vara ett annat påstående, som "P4983=106379" (TMDb-id för en serie).
-     * Tomt objekt om titeln saknas i Wikidata, null om nätet inte svarar.
+     * The Wikidata item (claims and the link to English Wikipedia) for an IMDb id, through Wikidata's ordinary API.
+     * [id] can also be another claim, such as "P4983=106379" (TMDb id of a series).
+     * An empty object if the title is not on Wikidata, null if the network doesn't answer.
      */
     private fun entity(id: String): JSONObject? {
         synchronized(entities) { entities[id] }?.let { return it }
@@ -164,9 +164,9 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
     }
 
     /**
-     * Kort recension: Rotten Tomatoes kritikersammanfattning ("critics consensus"), som de flesta filmers och
-     * många seriers artiklar på engelska Wikipedia citerar. Wikidata ger artikeln utifrån IMDb-id.
-     * "" om den saknas, null om nätet inte svarar. Sparas i 30 dagar.
+     * Short review: the Rotten Tomatoes critics' consensus, which the English Wikipedia articles of most films and
+     * many series quote. Wikidata gives the article from the IMDb id.
+     * "" if there is none, null if the network doesn't answer. Kept for 30 days.
      */
     fun consensus(id: String): String? {
         if (!IMDB_ID.matches(id)) return ""
@@ -206,7 +206,7 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
         }
     }
 
-    /** Zidoos betyg med IMDb och Rotten Tomatoes utbytta mot färska värden där sådana finns. */
+    /** Zidoo's ratings with IMDb and Rotten Tomatoes replaced by fresh values where there are any. */
     fun improve(imdbId: String, base: Ratings): Ratings {
         if (!IMDB_ID.matches(imdbId)) return base
         val imdb = try { imdb(imdbId) } catch (e: Exception) { null }
@@ -219,7 +219,7 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
     }
 
     companion object {
-        /** Citatet efter "consensus reads/states/says ..." i en artikels wikitext, rensat från märkning. "" om inget finns. */
+        /** The quote after "consensus reads/states/says ..." in an article's wikitext, stripped of markup. "" if there is none. */
         fun consensusOf(wikitext: String): String {
             val m = CONSENSUS.find(wikitext) ?: return ""
             val t = m.groupValues[1]
@@ -236,7 +236,7 @@ class OnlineRatings(private val dir: File, private val prefs: SharedPreferences)
         const val IMDB_URL = "https://datasets.imdbws.com/title.ratings.tsv.gz"
         const val WD_API = "https://www.wikidata.org/w/api.php?"
         val QID = Regex("^Q\\d+$")
-        /** Rotten Tomatoes i Wikidata. */
+        /** Rotten Tomatoes on Wikidata. */
         const val ROTTEN_TOMATOES = "Q105584"
         const val WEEK_MS = 7L * 24 * 3600 * 1000
         const val MONTH_MS = 30L * 24 * 3600 * 1000

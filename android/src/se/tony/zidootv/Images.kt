@@ -15,18 +15,18 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /**
- * Bildladdaren: minne -> disk -> spelaren.
+ * The image loader: memory -> disk -> the player.
  *
- * Spelaren skickar ofta bilderna i originalstorlek (1-1,5 MB, 4K), så de skalas ner en gång och
- * sparas på disk. Bilderna avkodas till grafikminnet (Config.HARDWARE). Då slipper ritandet
- * ladda upp dem till grafikkretsen mitt i en scrollning, vilket annars ger hack.
- * Kön är sist-in-först-ut: det man tittar på just nu går före det man bläddrade förbi.
+ * The player often sends pictures in their original size (1-1.5 MB, 4K), so they are scaled down once and
+ * saved to disk. They are decoded to graphics memory (Config.HARDWARE). That way drawing doesn't have to
+ * upload them to the GPU in the middle of a scroll, which would cause stutter.
+ * The queue is last in, first out: what you are looking at now goes before what you scrolled past.
  */
 class Images(private val cacheRoot: File) {
     private val main = Handler(Looper.getMainLooper())
-    /** Bilder på väg in, med alla som väntar på dem: väggen och bakgrunden kan vilja ha samma bild. */
+    /** Pictures on their way in, with everyone waiting for them: the wall and the backdrop may want the same one. */
     private val pending = HashMap<String, ArrayList<(Bitmap?) -> Unit>>()
-    /** När en bild senast misslyckades. Utan spärren frågar väggen om den i varje ritning. */
+    /** When a picture last failed. Without this guard the wall would ask for it on every draw. */
     private val failed = HashMap<String, Long>()
     private val memory = object : LruCache<String, Bitmap>(128 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.width * value.height * 4
@@ -36,21 +36,21 @@ class Images(private val cacheRoot: File) {
     }
     private fun lane(threads: Int) = ThreadPoolExecutor(threads, threads, 30, TimeUnit.SECONDS, Lifo()).apply { allowCoreThreadTimeOut(true) }
     private val pool = lane(4)
-    /** En stor bakgrundsbild tar 2-4 s, en affisch 0,4. De har en egen kö, så att affischerna aldrig väntar på dem. */
+    /** A large backdrop takes 2-4 s, a poster 0.4. They have a queue of their own, so posters never wait for them. */
     private val slow = lane(2)
-    /** Wikipedias bilder: en i taget och i ordning, för servern bromsar den som hämtar flera samtidigt. */
+    /** Wikipedia's pictures: one at a time and in order, because the server throttles anyone fetching several at once. */
     private val web = ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue<Runnable>()).apply { allowCoreThreadTimeOut(true) }
     private val dir get() = File(cacheRoot, "img")
 
-    /** Körs (på huvudtråden) när spelaren svarar med ett felmeddelande i stället för en bild. */
+    /** Called (on the main thread) when the player answers with an error message instead of a picture. */
     var onNotReady: () -> Unit = {}
 
     fun peek(path: String): Bitmap? = memory.get(path)
 
-    /** Bibliotekstjänsten är tillbaka: släpp spärren så att misslyckade bilder hämtas igen. Huvudtråden. */
+    /** The library service is back: lift the guard so failed pictures are fetched again. Main thread. */
     fun retryFailed() = failed.clear()
 
-    /** [wanted] frågas när det blir bildens tur, så att bilder man redan bläddrat förbi hoppas över. */
+    /** [wanted] is asked when the picture's turn comes, so pictures already scrolled past are skipped. */
     fun load(path: String, wanted: () -> Boolean = { true }, done: (Bitmap?) -> Unit) {
         memory.get(path)?.let { done(it); return }
         failed[path]?.let { if (SystemClock.elapsedRealtime() - it < RETRY_MS) { done(null); return } }
@@ -58,7 +58,7 @@ class Images(private val cacheRoot: File) {
         pending[path] = arrayListOf(done)
         (if (path.startsWith("https://")) web else if ("getBackdrop" in path) slow else pool).execute {
             if (!wanted()) {
-                // Den som frågade först har bläddrat vidare, men andra kan vänta på samma bild.
+                // Whoever asked first has scrolled on, but others may be waiting for the same picture.
                 main.post { pending.remove(path)?.drop(1)?.forEach { load(path, done = it) } }
                 return@execute
             }
@@ -75,11 +75,11 @@ class Images(private val cacheRoot: File) {
         }
     }
 
-    /** Bilder från nätet har en egen början på namnet, så att spelarens kan rensas för sig. */
+    /** Pictures from the web get a file name prefix of their own, so the player's can be cleared separately. */
     private fun fileOf(path: String) =
         File(dir, (if (path.startsWith("https://")) "w" else "p") + Integer.toHexString(path.hashCode()) + "-" + path.length + ".jpg")
 
-    /** Glömmer spelarens bilder för titlar vars ID numera hör till något annat. */
+    /** Forgets the player's pictures for titles whose ID now belongs to something else. */
     fun forget(ids: List<Int>) {
         if (ids.isEmpty()) return
         val paths = ids.flatMap { id -> POSTERS.map { Api.poster(id, it) } + BACKDROPS.map { Api.backdrop(id, it) } }
@@ -87,14 +87,14 @@ class Images(private val cacheRoot: File) {
         pool.execute { paths.forEach { fileOf(it).delete() } }
     }
 
-    /** Reload: hämta alla bilder från spelaren på nytt, så att bytta affischer syns. */
+    /** Reload: fetch all pictures from the player again, so replaced posters show up. */
     fun clearPlayer() {
         memory.snapshot().keys.filter { !it.startsWith("https://") }.forEach { memory.remove(it) }
         failed.clear()
         dir.listFiles()?.filter { !it.name.startsWith("w") }?.forEach { it.delete() }
     }
 
-    /** Annat bildarbete som inte får ske på huvudtråden. */
+    /** Other image work that must not run on the main thread. */
     fun <T> work(job: () -> T, done: (T) -> Unit) = pool.execute {
         val r = job()
         main.post { done(r) }
@@ -106,7 +106,7 @@ class Images(private val cacheRoot: File) {
             decode(file.readBytes())?.let { return it }
             file.delete()
         }
-        // Bilder från nätet (topplistans affischer) har hel adress, spelarens bilder bara en sökväg.
+        // Pictures from the web (posters of titles you don't have) have a full address, the player's only a path.
         val web = path.startsWith("https://")
         val conn = URL(if (web) path else Api.BASE + path).openConnection() as HttpURLConnection
         try {
@@ -114,13 +114,13 @@ class Images(private val cacheRoot: File) {
             conn.readTimeout = 30000
             if (web) conn.setRequestProperty("User-Agent", Discover.USER_AGENT)
             if (web && conn.responseCode == 429 && attempt < 8) {
-                // Servern ber oss vänta en stund. Raden fylls på allt eftersom.
+                // The server asks us to wait a moment. The row fills up as we go.
                 Thread.sleep(((conn.getHeaderField("Retry-After")?.toLongOrNull() ?: 1L).coerceIn(1, 10)) * 1000 + 300)
                 return fetch(path, attempt + 1)
             }
             if (conn.responseCode != 200) return null
             val raw = Api.readAll(conn.inputStream)
-            // När bibliotekstjänsten ligger nere svarar spelaren 200 med en kort JSON-text i stället för en bild.
+            // When the library service is down, the player answers 200 with a short JSON text instead of a picture.
             if (!web && raw.firstOrNull() == '{'.code.toByte()) {
                 if (raw.size < 1000) main.post { onNotReady() }
                 return null
@@ -129,7 +129,7 @@ class Images(private val cacheRoot: File) {
             val out = shrink(raw, width)
             val bmp = decode(out) ?: return null
             if (out.size > 1000) {
-                // Mycket små svar är spelarens "ingen bild" och ska inte sparas.
+                // Very small answers are the player's "no picture" and must not be saved.
                 dir.mkdirs()
                 val tmp = File(dir, file.name + ".tmp")
                 tmp.writeBytes(out)
@@ -167,7 +167,7 @@ class Images(private val cacheRoot: File) {
         return out.toByteArray()
     }
 
-    /** Håller bildcachen under ungefär 300 MB genom att ta bort de äldsta filerna. */
+    /** Keeps the image cache below roughly 300 MB by deleting the oldest files. */
     fun trim() {
         val files = dir.listFiles() ?: return
         var total = files.sumOf { it.length() }
@@ -181,7 +181,7 @@ class Images(private val cacheRoot: File) {
 
     private companion object {
         const val RETRY_MS = 60_000L
-        /** Bredderna som appen ber om. */
+        /** The widths the app asks for. */
         val POSTERS = listOf(300, 500)
         val BACKDROPS = listOf(480, 640, 1280, 1920)
     }

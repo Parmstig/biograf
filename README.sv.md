@@ -13,6 +13,8 @@ En Android TV-app för Zidoo-spelare med Home Theater 5. Den visar spelarens fil
 
 Utvecklad mot UHD3000 med HT 5.0.68. Appen pratar med spelaren på `127.0.0.1:9529`, så den ska köras på själva spelaren.
 
+> **Obs:** filmerna, serierna och bilderna i skärmbilderna är mockup-data och visar bara hur appen ser ut. Biograf innehåller inga egna filmer, serier eller bilder, utan visar det som finns i ditt bibliotek.
+
 | | |
 |---|---|
 | ![Hot Right Now och Upcoming Movies](docs/images/discover.jpg) | ![Filmväggen](docs/images/movies.jpg) |
@@ -20,15 +22,24 @@ Utvecklad mot UHD3000 med HT 5.0.68. Appen pratar med spelaren på `127.0.0.1:95
 
 ## Installera
 
-Hämta `ZidooTV.apk` från [senaste versionen](https://github.com/Parmstig/biograf/releases/latest), kopiera den till spelaren och öppna den i spelarens filhanterare.
+Hämta `ZidooTV.apk` från [senaste versionen](https://github.com/Parmstig/biograf/releases/latest), och installera den så här:
+
+1. Slå på spelaren och leta upp dess IP-adress, till exempel under **Quick Settings → Other → About**. Menyerna kan skilja mellan modeller.
+2. Öppna `http://<spelarens IP>:18888` på en dator i samma nätverk. Det är spelarens egen sida **Web Install**.
+3. Klicka på knappen i mitten (**选择Apk文件** betyder "Välj APK-fil") och välj `ZidooTV.apk`.
+4. Spelaren installerar appen när filen är uppladdad. Godkänn på tv:n om den frågar, och öppna sedan **Biograf** bland apparna.
+
+![Spelarens sida Web Install](docs/images/web-install.jpg)
+
+Öppnas inte sidan kan du lägga filen på en USB-sticka eller nätverksmapp och öppna den i spelarens filhanterare. Uppdatera genom att installera den nya filen ovanpå den gamla.
 
 ## Bygga
 
 Kräver bara Docker.
 
 ```
-./bygg.sh    # bygger dist/ZidooTV.apk
-./testa.sh   # kör testerna
+./build.sh   # bygger dist/ZidooTV.apk
+./test.sh    # kör testerna
 ```
 
 Första bygget skapar en egen signeringsnyckel i `keystore/`. Spara den: utan samma nyckel går appen inte att uppdatera, bara att installera om.
