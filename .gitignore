@@ -1,0 +1,17 @@
+# Nycklar: får aldrig laddas upp
+keystore/
+*.jks
+*.key
+.adb/
+
+# Byggresultat
+build/
+dist/
+*.apk
+
+# Äldre versioner och privata kopior av andras dokumentation
+gammal/
+gammal-webview/
+docs/z-keeper/
+docs/ht5-api-guide.md
+docs/README.md
